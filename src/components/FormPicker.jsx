@@ -5,6 +5,7 @@ export default function FormPicker({ facility, asset, date, onSelectLegacyDaily,
   const availableForms = getFormsForAsset(asset)
   const dailyForms = availableForms.filter(f => f.frequency === 'daily')
   const monthlyForms = availableForms.filter(f => f.frequency === 'monthly')
+  const otherForms = availableForms.filter(f => f.frequency === 'other')
 
   return (
     <>
@@ -94,6 +95,27 @@ export default function FormPicker({ facility, asset, date, onSelectLegacyDaily,
                 )}
               </div>
             </div>
+
+            {/* Other forms */}
+            {otherForms.length > 0 && (
+              <div>
+                <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Other</h3>
+                <div className="space-y-2">
+                  {otherForms.map(form => (
+                    <button
+                      key={form.id}
+                      onClick={() => onSelectGenericForm(form)}
+                      className="w-full text-left px-4 py-3 rounded-xl border border-gray-700 bg-gray-800 hover:bg-gray-700 hover:border-gray-500 transition-all"
+                    >
+                      <div className="font-semibold text-white text-sm">{form.label}</div>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {form.sections.length} sections · {form.sections.reduce((n, s) => n + s.fields.length, 0)} fields
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

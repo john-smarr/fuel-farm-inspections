@@ -43,8 +43,7 @@ export default function CalendarGrid({ facilityId, facility }) {
   const loadInspections = () => {
     if (!facilityId) return
     const yearMonth = toYearMonth(viewYear, viewMonth)
-    const data = getDailyInspectionsForMonth(facilityId, yearMonth)
-    setInspections(data)
+    getDailyInspectionsForMonth(facilityId, yearMonth).then(data => setInspections(data))
   }
 
   useEffect(() => {

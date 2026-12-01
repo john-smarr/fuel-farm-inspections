@@ -1,4 +1,6 @@
-import { saveFacility, saveDailyInspection, saveMonthlyInspection, setActiveFacilityId } from './storage'
+import { saveFacility, saveDailyInspection, saveMonthlyInspection, setActiveFacilityId, getFacilities, deleteFacility } from './storage'
+import { db, auth } from './firebase'
+import { collection, getDocs, deleteDoc, doc } from 'firebase/firestore'
 
 const FACILITY = {
   id: 'demo-pdx-01',
@@ -58,7 +60,6 @@ function buildDailyInspections() {
     const inspector = INSPECTORS[daysAgo % INSPECTORS.length]
     const timestamp = new Date(year, month - 1, day, 8 + (daysAgo % 4), (daysAgo * 7) % 60).toISOString()
 
-    // Most days all pass; a few days have failures
     const hasFailure = [3, 7, 12, 18, 22, 27].includes(daysAgo)
     const failKey = ['fuelLeaks', 'fireExtinguishers', 'bondingCablesClamps', 'reclaimTankSystem', 'fuelLeaks', 'fireExtinguishers'][
       [3, 7, 12, 18, 22, 27].indexOf(daysAgo)
@@ -86,12 +87,10 @@ function buildDailyInspections() {
       failNotes[failKey] = notesByKey[failKey]
     }
 
-    // Vary sump codes realistically — mostly 1-A, occasional 2-B or 1-B
     const solidsOptions = [1, 1, 1, 1, 2, 1, 1, 1, 2, 1]
     const waterOptions = ['A', 'A', 'A', 'B', 'A', 'A', 'A', 'A', 'B', 'A']
     const idx = day % solidsOptions.length
 
-    // Tank 1 has 2 sump points — generate a reading for each
     inspections.push({
       id: `demo-daily-${date}`,
       facilityId: FACILITY.id,
@@ -116,7 +115,6 @@ function buildDailyInspections() {
   return inspections
 }
 
-// Build monthly inspection for current month
 function buildMonthlyInspection() {
   const now = new Date()
   const yearMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
@@ -132,91 +130,43 @@ function buildMonthlyInspection() {
     createdAt: timestamp,
     updatedAt: timestamp,
     items: {
-      membraneFilterTest: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: null,
-      },
-      antiIcingAdditive: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: 0.12,
-      },
-      nozzleScreens: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: null,
-      },
-      freeWater: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: 10,
-      },
-      signsPlacards: {
-        rating: 'C',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: 'East side "No Smoking" placard faded. Replacement ordered, ETA 3 days.',
-        numericValue: null,
-      },
-      floatingSuction: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: null,
-      },
-      emergencyShutdownSystem: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: null,
-      },
-      fireExtinguishers: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: null,
-      },
-      bondingCableContinuity: {
-        rating: 'S',
-        date: dateVal,
-        signature: inspector,
-        maintenanceActionNotes: '',
-        numericValue: 18,
-      },
+      membraneFilterTest: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: null },
+      antiIcingAdditive: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: 0.12 },
+      nozzleScreens: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: null },
+      freeWater: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: 10 },
+      signsPlacards: { rating: 'C', date: dateVal, signature: inspector, maintenanceActionNotes: 'East side "No Smoking" placard faded. Replacement ordered, ETA 3 days.', numericValue: null },
+      floatingSuction: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: null },
+      emergencyShutdownSystem: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: null },
+      fireExtinguishers: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: null },
+      bondingCableContinuity: { rating: 'S', date: dateVal, signature: inspector, maintenanceActionNotes: '', numericValue: 18 },
     },
   }
 }
 
-export function loadDemoData() {
-  saveFacility(FACILITY)
-  setActiveFacilityId(FACILITY.id)
+export async function loadDemoData() {
+  await saveFacility(FACILITY)
+  await setActiveFacilityId(FACILITY.id)
 
   const dailies = buildDailyInspections()
-  dailies.forEach(saveDailyInspection)
+  for (const insp of dailies) {
+    await saveDailyInspection(insp)
+  }
 
-  saveMonthlyInspection(buildMonthlyInspection())
+  await saveMonthlyInspection(buildMonthlyInspection())
 
   return { facilityName: FACILITY.name, dailyCount: dailies.length }
 }
 
-export function clearDemoData() {
-  const preserve = new Set(['ffi_auth', 'ffi_credentials'])
-  const keys = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i)
-    if (k?.startsWith('ffi_') && !preserve.has(k)) keys.push(k)
+export async function clearDemoData() {
+  const uid = auth.currentUser?.uid
+  if (!uid) return
+
+  // Delete all subcollections for this user
+  const collections = ['facilities', 'dailyInspections', 'monthlyInspections', 'formData', 'settings']
+  for (const col of collections) {
+    const snap = await getDocs(collection(db, 'users', uid, col))
+    for (const d of snap.docs) {
+      await deleteDoc(doc(db, 'users', uid, col, d.id))
+    }
   }
-  keys.forEach(k => localStorage.removeItem(k))
 }

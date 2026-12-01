@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react'
-import LoginScreen, { isAuthenticated, logout } from './components/LoginScreen'
+import { auth } from './data/firebase'
+import { onAuthStateChanged, signOut } from 'firebase/auth'
+import LoginScreen from './components/LoginScreen'
 import Navigation from './components/Navigation'
 import ScannerView from './components/ScannerView'
 import CalendarGrid from './components/CalendarGrid'
@@ -10,34 +12,69 @@ import ReferenceLegend from './components/ReferenceLegend'
 import HelpScreen from './components/HelpScreen'
 import { getFacilities, getActiveFacilityId } from './data/storage'
 
-function getActiveFacility() {
-  const id = getActiveFacilityId()
+async function loadActiveFacility() {
+  const id = await getActiveFacilityId()
   if (!id) return null
-  const facilities = getFacilities()
+  const facilities = await getFacilities()
   return facilities.find(f => f.id === id) || null
 }
 
 export default function App() {
-  const [authed, setAuthed] = useState(() => isAuthenticated())
+  // null = loading, false = not authed, true = authed
+  const [authState, setAuthState] = useState(null)
   const [activeTab, setActiveTab] = useState('scan')
-  const [facility, setFacility] = useState(() => getActiveFacility())
+  const [facility, setFacility] = useState(null)
   const [showLegend, setShowLegend] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [assetSetupFacility, setAssetSetupFacility] = useState(null)
 
+  // Listen for Firebase auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setAuthState(!!user)
+    })
+    return unsub
+  }, [])
+
+  // Load facility when authed
+  useEffect(() => {
+    if (authState) {
+      loadActiveFacility().then(setFacility)
+    } else {
+      setFacility(null)
+    }
+  }, [authState])
+
   const handleFacilityChange = () => {
-    setFacility(getActiveFacility())
+    loadActiveFacility().then(setFacility)
   }
 
-  // Refresh facility info when switching to daily/monthly tabs
   const handleTabChange = (tab) => {
-    setFacility(getActiveFacility())
+    loadActiveFacility().then(setFacility)
     setActiveTab(tab)
   }
 
-  if (!authed) {
-    return <LoginScreen onLogin={() => setAuthed(true)} />
+  // Loading state
+  if (authState === null) {
+    return (
+      <div className="fixed inset-0 bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 rounded-2xl bg-amber-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-amber-500/30 animate-pulse">
+            <svg className="w-7 h-7 text-gray-900" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 7v10c0 2 1 3 3 3h10c2 0 3-1 3-3V7M4 7c0-2 1-3 3-3h10c2 0 3 1 3 3M4 7h16M10 11v6M14 11v6" />
+            </svg>
+          </div>
+          <p className="text-sm text-gray-500">Loading...</p>
+        </div>
+      </div>
+    )
   }
+
+  if (!authState) {
+    return <LoginScreen onLogin={() => setAuthState(true)} />
+  }
+
+  const displayName = auth.currentUser?.displayName || auth.currentUser?.email || ''
 
   return (
     <div className="flex flex-col h-screen bg-gray-900 text-gray-100 max-w-screen-sm mx-auto">
@@ -47,6 +84,9 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <div>
               <h1 className="text-sm font-bold text-white leading-tight">Fuel Farm Inspector</h1>
+              {displayName && (
+                <p className="text-xs text-gray-500 truncate max-w-[120px]">{displayName}</p>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -62,7 +102,7 @@ export default function App() {
           </button>
           {/* Logout button */}
           <button
-            onClick={() => { logout(); setAuthed(false) }}
+            onClick={() => signOut(auth)}
             className="p-1.5 text-gray-500 hover:text-red-400 transition-colors"
             aria-label="Sign out"
             title="Sign out"
@@ -122,8 +162,9 @@ export default function App() {
         {activeTab === 'settings' && (
           <FacilitySetup
             onFacilityChange={handleFacilityChange}
-            onOpenAssets={(fac) => {
-              const fresh = getFacilities().find(f => f.id === fac.id) || fac
+            onOpenAssets={async (fac) => {
+              const facilities = await getFacilities()
+              const fresh = facilities.find(f => f.id === fac.id) || fac
               setAssetSetupFacility(fresh)
             }}
           />

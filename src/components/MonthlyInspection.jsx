@@ -58,9 +58,9 @@ export default function MonthlyInspection({ facilityId, facility }) {
   const [activeFormType, setActiveFormType] = useState('general') // 'general' | formDefinition.id
   const [showEquipmentForm, setShowEquipmentForm] = useState(null) // formDefinition or null
 
-  const loadData = (assetId, ym) => {
+  const loadData = async (assetId, ym) => {
     if (!facilityId || !assetId) return
-    const existing = getMonthlyInspection(facilityId, assetId, ym)
+    const existing = await getMonthlyInspection(facilityId, assetId, ym)
     if (existing?.items) {
       const merged = buildDefaultItems()
       Object.keys(merged).forEach(key => {
@@ -121,7 +121,7 @@ export default function MonthlyInspection({ facilityId, facility }) {
     }
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!facilityId || !selectedAssetId) return
 
     const newErrors = {}
@@ -160,16 +160,16 @@ export default function MonthlyInspection({ facilityId, facility }) {
       items,
       itemPhotos,
     }
-    saveMonthlyInspection(inspection)
+    await saveMonthlyInspection(inspection)
     setExistingRecord(inspection)
     setSaved(true)
     setSaveStatus('saved')
     setTimeout(() => setSaveStatus(null), 2500)
 
-    const settings = getSettings()
+    const settings = await getSettings()
     const anyComment = Object.values(items).some(item => item.rating === 'C')
     if (anyComment && settings.emailRecipients.length > 0) {
-      const url = buildMonthlyEmailUrl({ facility, inspection })
+      const url = buildMonthlyEmailUrl({ facility, inspection, settings })
       setEmailAlertUrl(url)
     } else {
       setEmailAlertUrl(null)

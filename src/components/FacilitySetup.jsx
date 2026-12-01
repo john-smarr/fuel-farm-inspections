@@ -1,58 +1,19 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { getFacilities, saveFacility, deleteFacility, getActiveFacilityId, setActiveFacilityId, generateId, getSettings, saveSettings } from '../data/storage'
 import { loadDemoData, clearDemoData } from '../data/seed'
-import { saveCredentials, verifyCredentials } from './LoginScreen'
+import { auth } from '../data/firebase'
+import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import PrivacyPolicyScreen from './PrivacyPolicyScreen'
 
-function exportAllData() {
-  const data = {}
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (key && key.startsWith('ffi_')) {
-      try { data[key] = JSON.parse(localStorage.getItem(key)) }
-      catch { data[key] = localStorage.getItem(key) }
-    }
-  }
-  const json = JSON.stringify(data, null, 2)
-  const blob = new Blob([json], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `fuel-farm-backup-${new Date().toISOString().slice(0, 10)}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-function importAllData(file, onDone) {
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    try {
-      const data = JSON.parse(e.target.result)
-      let count = 0
-      Object.entries(data).forEach(([key, value]) => {
-        if (key.startsWith('ffi_')) {
-          localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
-          count++
-        }
-      })
-      onDone(null, count)
-    } catch (err) {
-      onDone('Invalid backup file')
-    }
-  }
-  reader.readAsText(file)
-}
-
 export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
-  const [facilities, setFacilities] = useState(() => getFacilities())
-  const [activeFacilityId, setActive] = useState(() => getActiveFacilityId())
+  const [facilities, setFacilities] = useState([])
+  const [activeFacilityId, setActive] = useState(null)
   const [showAddForm, setShowAddForm] = useState(false)
   const [facilityIdInput, setFacilityIdInput] = useState('')
   const [nameInput, setNameInput] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [error, setError] = useState('')
-  const [importStatus, setImportStatus] = useState(null)
-  const [emailRecipients, setEmailRecipients] = useState(() => getSettings().emailRecipients || [])
+  const [emailRecipients, setEmailRecipients] = useState([])
   const [newEmail, setNewEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [currentPw, setCurrentPw] = useState('')
@@ -62,13 +23,24 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
   const [pwSuccess, setPwSuccess] = useState(false)
   const [pwLoading, setPwLoading] = useState(false)
   const [showPrivacy, setShowPrivacy] = useState(false)
+  const [loadingData, setLoadingData] = useState(true)
 
-  const refresh = () => {
-    setFacilities(getFacilities())
-    setActive(getActiveFacilityId())
+  const refresh = async () => {
+    const [facs, activeId, settings] = await Promise.all([
+      getFacilities(),
+      getActiveFacilityId(),
+      getSettings(),
+    ])
+    setFacilities(facs)
+    setActive(activeId)
+    setEmailRecipients(settings.emailRecipients || [])
   }
 
-  const handleAdd = () => {
+  useEffect(() => {
+    refresh().then(() => setLoadingData(false))
+  }, [])
+
+  const handleAdd = async () => {
     setError('')
     const fid = facilityIdInput.trim()
     const name = nameInput.trim()
@@ -79,31 +51,31 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
       return
     }
     const newFacility = { id: generateId(), facilityId: fid, name, assets: [] }
-    saveFacility(newFacility)
+    await saveFacility(newFacility)
     if (facilities.length === 0) {
-      setActiveFacilityId(newFacility.id)
+      await setActiveFacilityId(newFacility.id)
     }
-    refresh()
+    await refresh()
     setFacilityIdInput('')
     setNameInput('')
     setShowAddForm(false)
     if (onFacilityChange) onFacilityChange()
   }
 
-  const handleSelect = (id) => {
-    setActiveFacilityId(id)
+  const handleSelect = async (id) => {
+    await setActiveFacilityId(id)
     setActive(id)
     if (onFacilityChange) onFacilityChange()
   }
 
-  const handleDelete = (id) => {
-    deleteFacility(id)
-    refresh()
+  const handleDelete = async (id) => {
+    await deleteFacility(id)
+    await refresh()
     if (onFacilityChange) onFacilityChange()
     setConfirmDeleteId(null)
   }
 
-  const handleAddEmail = () => {
+  const handleAddEmail = async () => {
     setEmailError('')
     const email = newEmail.trim().toLowerCase()
     if (!email) { setEmailError('Enter an email address'); return }
@@ -117,38 +89,52 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
     }
     const updated = [...emailRecipients, email]
     setEmailRecipients(updated)
-    saveSettings({ ...getSettings(), emailRecipients: updated })
+    const settings = await getSettings()
+    await saveSettings({ ...settings, emailRecipients: updated })
     setNewEmail('')
   }
 
-  const handleRemoveEmail = (email) => {
+  const handleRemoveEmail = async (email) => {
     const updated = emailRecipients.filter(e => e !== email)
     setEmailRecipients(updated)
-    saveSettings({ ...getSettings(), emailRecipients: updated })
+    const settings = await getSettings()
+    await saveSettings({ ...settings, emailRecipients: updated })
   }
 
   const handleChangePassword = async () => {
     setPwError('')
     setPwSuccess(false)
     if (!currentPw) { setPwError('Enter your current password'); return }
-    if (newPw.length < 8) { setPwError('New password must be at least 8 characters'); return }
+    if (newPw.length < 6) { setPwError('New password must be at least 6 characters'); return }
     if (newPw !== confirmPw) { setPwError('New passwords do not match'); return }
     setPwLoading(true)
-    const stored = localStorage.getItem('ffi_credentials')
-    const { username } = stored ? JSON.parse(stored) : {}
-    const ok = await verifyCredentials(username || '', currentPw)
-    if (!ok) {
+    try {
+      const user = auth.currentUser
+      const credential = EmailAuthProvider.credential(user.email, currentPw)
+      await reauthenticateWithCredential(user, credential)
+      await updatePassword(user, newPw)
       setPwLoading(false)
-      setPwError('Current password is incorrect')
-      return
+      setCurrentPw('')
+      setNewPw('')
+      setConfirmPw('')
+      setPwSuccess(true)
+      setTimeout(() => setPwSuccess(false), 3000)
+    } catch (err) {
+      setPwLoading(false)
+      if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+        setPwError('Current password is incorrect')
+      } else {
+        setPwError('Failed to update password. Try signing out and back in.')
+      }
     }
-    await saveCredentials(username, newPw)
-    setPwLoading(false)
-    setCurrentPw('')
-    setNewPw('')
-    setConfirmPw('')
-    setPwSuccess(true)
-    setTimeout(() => setPwSuccess(false), 3000)
+  }
+
+  if (loadingData) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <p className="text-sm text-gray-500">Loading...</p>
+      </div>
+    )
   }
 
   return (
@@ -382,62 +368,6 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
           )}
         </div>
 
-        {/* Data backup */}
-        <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-300 mb-1">Data Backup</h3>
-            <p className="text-xs text-gray-500 mb-3">Export all inspection records as JSON, or restore from a previous backup.</p>
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={exportAllData}
-              className="btn-secondary flex-1 text-sm flex items-center justify-center gap-1.5"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Export
-            </button>
-            <label className="btn-secondary flex-1 text-sm flex items-center justify-center gap-1.5 cursor-pointer">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-              </svg>
-              Import
-              <input
-                type="file"
-                accept=".json"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file) return
-                  importAllData(file, (err, count) => {
-                    if (err) {
-                      setImportStatus(`error:${err}`)
-                    } else {
-                      setImportStatus(`success:${count}`)
-                      refresh()
-                      if (onFacilityChange) onFacilityChange()
-                    }
-                    setTimeout(() => setImportStatus(null), 4000)
-                  })
-                  e.target.value = ''
-                }}
-              />
-            </label>
-          </div>
-          {importStatus && (
-            <p className={`text-xs px-3 py-2 rounded-lg ${
-              importStatus.startsWith('success')
-                ? 'bg-green-900/30 text-green-400'
-                : 'bg-red-900/30 text-red-400'
-            }`}>
-              {importStatus.startsWith('success')
-                ? `Restored ${importStatus.split(':')[1]} records successfully.`
-                : importStatus.split(':').slice(1).join(':')}
-            </p>
-          )}
-        </div>
-
         {/* Demo data */}
         <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
           <div>
@@ -448,9 +378,9 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => {
-                const { facilityName, dailyCount } = loadDemoData()
-                refresh()
+              onClick={async () => {
+                const { facilityName, dailyCount } = await loadDemoData()
+                await refresh()
                 if (onFacilityChange) onFacilityChange()
                 alert(`Loaded demo data: ${dailyCount} daily inspections for ${facilityName}`)
               }}
@@ -459,10 +389,10 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
               Load Demo Data
             </button>
             <button
-              onClick={() => {
+              onClick={async () => {
                 if (window.confirm('Clear all app data? This cannot be undone.')) {
-                  clearDemoData()
-                  refresh()
+                  await clearDemoData()
+                  await refresh()
                   if (onFacilityChange) onFacilityChange()
                 }
               }}
@@ -496,7 +426,7 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
               type="password"
               value={newPw}
               onChange={e => { setNewPw(e.target.value); setPwError(''); setPwSuccess(false) }}
-              placeholder="At least 8 characters"
+              placeholder="At least 6 characters"
               autoComplete="new-password"
               className="input-field"
             />
@@ -523,12 +453,19 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
             disabled={pwLoading}
             className="btn-primary w-full text-sm disabled:opacity-50"
           >
-            {pwLoading ? 'Updating…' : 'Update Password'}
+            {pwLoading ? 'Updating...' : 'Update Password'}
           </button>
         </div>
 
-        {/* Privacy */}
+        {/* Account info */}
         <div className="mt-6 pt-4 border-t border-gray-700">
+          <div className="text-xs text-gray-500">
+            Signed in as <span className="text-gray-300 font-medium">{auth.currentUser?.email}</span>
+          </div>
+        </div>
+
+        {/* Privacy */}
+        <div className="mt-4 pt-4 border-t border-gray-700">
           <button
             onClick={() => setShowPrivacy(true)}
             className="w-full flex items-center justify-between py-2 text-sm text-gray-400 hover:text-gray-200 transition-colors"
@@ -544,7 +481,7 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
         <div className="mt-2 pt-4 border-t border-gray-700">
           <div className="text-center">
             <span className="text-sm font-bold text-gray-400">Fuel Farm Inspector</span>
-            <p className="text-xs text-gray-700 mt-1">v1.0.0</p>
+            <p className="text-xs text-gray-700 mt-1">v1.1.0</p>
           </div>
         </div>
       </div>

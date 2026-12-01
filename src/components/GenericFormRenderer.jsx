@@ -215,20 +215,31 @@ function formatTimestamp(iso) {
 // ─── Main Form Renderer ─────────────────────────────────────────────────────
 
 export default function GenericFormRenderer({ formDefinition, facilityId, facility, asset, datePart, onClose, onSaved }) {
-  const existing = getFormData(formDefinition.id, facilityId, asset?.id, datePart)
-
-  const [formData, setFormData] = useState(existing?.values || {})
-  const [signature, setSignature] = useState(existing?.signature || '')
-  const [comment, setComment] = useState(existing?.comment || '')
+  const [formData, setFormData] = useState({})
+  const [signature, setSignature] = useState('')
+  const [comment, setComment] = useState('')
   const [errors, setErrors] = useState({})
-  const [existingRecord, setExistingRecord] = useState(existing)
+  const [existingRecord, setExistingRecord] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  React.useEffect(() => {
+    getFormData(formDefinition.id, facilityId, asset?.id, datePart).then(existing => {
+      if (existing) {
+        setFormData(existing.values || {})
+        setSignature(existing.signature || '')
+        setComment(existing.comment || '')
+        setExistingRecord(existing)
+      }
+      setLoading(false)
+    })
+  }, [formDefinition.id, facilityId, asset?.id, datePart])
 
   const updateField = (fieldId, value) => {
     setFormData(prev => ({ ...prev, [fieldId]: value }))
     if (errors[fieldId]) setErrors(prev => { const ne = { ...prev }; delete ne[fieldId]; return ne })
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const newErrors = {}
     if (!signature.trim()) newErrors.signature = 'Signature is required'
 
@@ -266,10 +277,21 @@ export default function GenericFormRenderer({ formDefinition, facilityId, facili
       signature,
       comment,
     }
-    saveFormData(formDefinition.id, record)
+    await saveFormData(formDefinition.id, record)
     setExistingRecord(record)
     if (onSaved) onSaved()
     onClose()
+  }
+
+  if (loading) {
+    return (
+      <>
+        <div className="sheet-overlay animate-fade-in" onClick={onClose} />
+        <div className="bottom-sheet animate-slide-up flex items-center justify-center py-20">
+          <p className="text-sm text-gray-500">Loading...</p>
+        </div>
+      </>
+    )
   }
 
   const isMonthly = formDefinition.frequency === 'monthly'

@@ -47,41 +47,33 @@ function isNon1A(sump) {
   return sump.solidsCode !== 1 || sump.waterCode !== 'A'
 }
 
-function loadInspectionForAsset(facilityId, assetId, date) {
-  if (!assetId) return null
-  return getDailyInspection(facilityId, assetId, date)
-}
-
 export default function DailyEntryForm({ date, facilityId, facility, initialAssetId, onClose, onSaved }) {
   const assets = facility?.assets || []
   const firstAssetId = initialAssetId || assets[0]?.id || null
   const firstAsset = assets.find(a => a.id === firstAssetId) || assets[0] || null
 
-  const initialInspection = loadInspectionForAsset(facilityId, firstAssetId, date)
-
   const [selectedAssetId, setSelectedAssetId] = useState(firstAssetId)
-  const [existingRecord, setExistingRecord] = useState(initialInspection)
-  const [managerTrainer, setManagerTrainer] = useState(initialInspection?.managerTrainer || '')
-  const [checks, setChecks] = useState(initialInspection?.checks || { ...DEFAULT_CHECKS })
-  const [failNotes, setFailNotes] = useState(initialInspection?.failNotes || {})
-  const [failPhotos, setFailPhotos] = useState(initialInspection?.failPhotos || {})
-  const [tankSumps, setTankSumps] = useState(() => initTankSumps(initialInspection, firstAsset))
-  const [filterVesselSump, setFilterVesselSump] = useState(initialInspection?.filterVesselSump || { ...DEFAULT_SUMP })
-  const [sumpNotes, setSumpNotes] = useState(initialInspection?.sumpNotes || {})
-  const [sumpPhotos, setSumpPhotos] = useState(initialInspection?.sumpPhotos || {})
-  const [dpPressure, setDpPressure] = useState(initialInspection?.dpPressure ?? '')
-  const [dpUnavailable, setDpUnavailable] = useState(initialInspection?.dpUnavailable || false)
-  const [dpNote, setDpNote] = useState(initialInspection?.dpNote || '')
-  const [comment, setComment] = useState(initialInspection?.comment || '')
-  const [signature, setSignature] = useState(initialInspection?.signature || '')
+  const [existingRecord, setExistingRecord] = useState(null)
+  const [managerTrainer, setManagerTrainer] = useState('')
+  const [checks, setChecks] = useState({ ...DEFAULT_CHECKS })
+  const [failNotes, setFailNotes] = useState({})
+  const [failPhotos, setFailPhotos] = useState({})
+  const [tankSumps, setTankSumps] = useState(() => initTankSumps(null, firstAsset))
+  const [filterVesselSump, setFilterVesselSump] = useState({ ...DEFAULT_SUMP })
+  const [sumpNotes, setSumpNotes] = useState({})
+  const [sumpPhotos, setSumpPhotos] = useState({})
+  const [dpPressure, setDpPressure] = useState('')
+  const [dpUnavailable, setDpUnavailable] = useState(false)
+  const [dpNote, setDpNote] = useState('')
+  const [comment, setComment] = useState('')
+  const [signature, setSignature] = useState('')
   const [showExport, setShowExport] = useState(false)
   const [errors, setErrors] = useState({})
   const [emailAlertUrl, setEmailAlertUrl] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [assetStatuses, setAssetStatuses] = useState({})
 
-  const handleAssetChange = (assetId) => {
-    const insp = loadInspectionForAsset(facilityId, assetId, date)
-    const asset = assets.find(a => a.id === assetId)
-    setSelectedAssetId(assetId)
+  const applyInspection = (insp, asset) => {
     setExistingRecord(insp)
     setManagerTrainer(insp?.managerTrainer || '')
     setChecks(insp?.checks || { ...DEFAULT_CHECKS })
@@ -98,6 +90,26 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
     setSignature(insp?.signature || '')
     setErrors({})
     setEmailAlertUrl(null)
+  }
+
+  // Load initial inspection
+  React.useEffect(() => {
+    if (!firstAssetId) { setLoading(false); return }
+    getDailyInspection(facilityId, firstAssetId, date).then(insp => {
+      applyInspection(insp, firstAsset)
+      setLoading(false)
+    })
+    // Load statuses for all assets
+    Promise.all(assets.map(a => getDailyInspection(facilityId, a.id, date).then(r => [a.id, !!r]))).then(pairs => {
+      setAssetStatuses(Object.fromEntries(pairs))
+    })
+  }, [])
+
+  const handleAssetChange = async (assetId) => {
+    const insp = await getDailyInspection(facilityId, assetId, date)
+    const asset = assets.find(a => a.id === assetId)
+    setSelectedAssetId(assetId)
+    applyInspection(insp, asset)
   }
 
   const toggleCheck = (key) => {
@@ -127,7 +139,7 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
     setFailPhotos(prev => ({ ...prev, [key]: compressed }))
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const newErrors = {}
 
     if (!selectedAssetId) newErrors.asset = 'Select an asset to inspect'
@@ -201,14 +213,14 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
       signature,
       comment,
     }
-    saveDailyInspection(inspection)
+    await saveDailyInspection(inspection)
     setExistingRecord(inspection)
     if (onSaved) onSaved()
 
-    const settings = getSettings()
+    const settings = await getSettings()
     const anyFail = Object.values(checks).some(v => v === false)
     if (anyFail && settings.emailRecipients.length > 0) {
-      const url = buildDailyEmailUrl({ facility, inspection })
+      const url = buildDailyEmailUrl({ facility, inspection, settings })
       if (url) {
         setEmailAlertUrl(url)
         return
@@ -240,6 +252,17 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
     signature,
     comment,
   })
+
+  if (loading) {
+    return (
+      <>
+        <div className="sheet-overlay animate-fade-in" onClick={onClose} />
+        <div className="bottom-sheet animate-slide-up flex items-center justify-center py-20">
+          <p className="text-sm text-gray-500">Loading...</p>
+        </div>
+      </>
+    )
+  }
 
   if (showExport) {
     const selectedAsset = assets.find(a => a.id === selectedAssetId)
@@ -345,7 +368,7 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
                         {asset.type === 'tank' ? 'T' : 'TR'}
                       </span>
                       {asset.name}
-                      {getDailyInspection(facilityId, asset.id, date) && (
+                      {assetStatuses[asset.id] && (
                         <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
                       )}
                     </button>

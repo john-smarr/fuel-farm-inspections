@@ -17,9 +17,10 @@ function getCurrentYearMonth() {
 }
 
 // Parse QR data and find matching asset across all facilities
-function resolveAsset(data) {
+async function resolveAsset(data) {
   if (!data) return null
-  for (const fac of getFacilities()) {
+  const facilities = await getFacilities()
+  for (const fac of facilities) {
     // Match by ffi:asset:{id} format
     if (data.startsWith('ffi:asset:')) {
       const assetId = data.slice('ffi:asset:'.length)
@@ -144,7 +145,7 @@ function RegisterAssetSheet({ qrValue, facility, onRegistered, onClose }) {
   const [photo, setPhoto] = useState(null)
   const [error, setError] = useState('')
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     if (!name.trim()) { setError('Name is required'); return }
     if (!facility) { setError('No facility selected'); return }
 
@@ -163,7 +164,7 @@ function RegisterAssetSheet({ qrValue, facility, onRegistered, onClose }) {
       ...facility,
       assets: [...(facility.assets || []), newAsset],
     }
-    saveFacility(updatedFacility)
+    await saveFacility(updatedFacility)
     onRegistered({ facility: updatedFacility, asset: newAsset })
   }
 
@@ -322,8 +323,8 @@ export default function ScannerView({ facility, facilityId }) {
 
     const scanner = new QrScanner(
       video,
-      (result) => {
-        const resolved = resolveAsset(result.data)
+      async (result) => {
+        const resolved = await resolveAsset(result.data)
         if (resolved) {
           if (navigator.vibrate) navigator.vibrate(50)
           scanner.stop()

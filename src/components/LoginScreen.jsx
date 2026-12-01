@@ -1,48 +1,10 @@
-import React, { useState, useEffect } from 'react'
-
-const AUTH_KEY = 'ffi_auth'
-const CREDENTIALS_KEY = 'ffi_credentials'
-
-// --- Crypto helpers ---
-
-async function hashPassword(password, salt) {
-  const enc = new TextEncoder()
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']
-  )
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: enc.encode(salt), iterations: 100000, hash: 'SHA-256' },
-    keyMaterial, 256
-  )
-  return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
-export async function saveCredentials(username, password) {
-  const salt = crypto.randomUUID()
-  const hash = await hashPassword(password, salt)
-  localStorage.setItem(CREDENTIALS_KEY, JSON.stringify({ username: username.trim(), hash, salt }))
-}
-
-export async function verifyCredentials(username, password) {
-  const stored = localStorage.getItem(CREDENTIALS_KEY)
-  if (!stored) return false
-  const { username: storedUsername, hash: storedHash, salt } = JSON.parse(stored)
-  if (username.trim() !== storedUsername) return false
-  const hash = await hashPassword(password, salt)
-  return hash === storedHash
-}
-
-export function hasStoredCredentials() {
-  return !!localStorage.getItem(CREDENTIALS_KEY)
-}
-
-export function isAuthenticated() {
-  return localStorage.getItem(AUTH_KEY) === '1'
-}
-
-export function logout() {
-  localStorage.removeItem(AUTH_KEY)
-}
+import React, { useState } from 'react'
+import { auth } from '../data/firebase'
+import {
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile
+} from 'firebase/auth'
 
 // --- Logo ---
 
@@ -83,10 +45,28 @@ function EyeButton({ show, onToggle }) {
   )
 }
 
-// --- Setup screen (first launch) ---
+// --- Friendly error messages ---
 
-function SetupScreen({ onSetup }) {
-  const [username, setUsername] = useState('')
+function friendlyError(code) {
+  switch (code) {
+    case 'auth/email-already-in-use': return 'An account with that email already exists. Try signing in.'
+    case 'auth/invalid-email': return 'Please enter a valid email address.'
+    case 'auth/weak-password': return 'Password must be at least 6 characters.'
+    case 'auth/user-not-found': return 'No account found with that email.'
+    case 'auth/wrong-password': return 'Incorrect password.'
+    case 'auth/invalid-credential': return 'Invalid email or password.'
+    case 'auth/too-many-requests': return 'Too many attempts. Please wait a moment and try again.'
+    case 'auth/network-request-failed': return 'Network error. Check your connection.'
+    default: return 'Something went wrong. Please try again.'
+  }
+}
+
+// --- Main component with sign-up / sign-in toggle ---
+
+export default function LoginScreen({ onLogin }) {
+  const [isSignUp, setIsSignUp] = useState(false)
+  const [displayName, setDisplayName] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -95,115 +75,60 @@ function SetupScreen({ onSetup }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!username.trim()) return setError('Username is required')
-    if (password.length < 8) return setError('Password must be at least 8 characters')
-    if (password !== confirm) return setError('Passwords do not match')
+    setError('')
+
+    if (isSignUp) {
+      if (!displayName.trim()) return setError('Name is required')
+      if (password.length < 6) return setError('Password must be at least 6 characters')
+      if (password !== confirm) return setError('Passwords do not match')
+    }
+
     setLoading(true)
-    await saveCredentials(username, password)
-    localStorage.setItem(AUTH_KEY, '1')
-    onSetup()
-  }
-
-  return (
-    <div className="fixed inset-0 bg-gray-900 flex flex-col items-center justify-center p-6">
-      <Logo />
-      <p className="text-sm text-gray-400 mb-6 text-center -mt-6">
-        Create your account to get started.
-      </p>
-      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4">
-        <div>
-          <label className="block text-xs font-medium text-gray-400 mb-1.5">Username</label>
-          <input
-            type="text"
-            value={username}
-            onChange={e => { setUsername(e.target.value); setError('') }}
-            placeholder="Choose a username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="username"
-            className="input-field"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-400 mb-1.5">Password</label>
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={password}
-              onChange={e => { setPassword(e.target.value); setError('') }}
-              placeholder="At least 8 characters"
-              autoComplete="new-password"
-              className="input-field pr-10"
-            />
-            <EyeButton show={showPassword} onToggle={() => setShowPassword(v => !v)} />
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-400 mb-1.5">Confirm Password</label>
-          <input
-            type={showPassword ? 'text' : 'password'}
-            value={confirm}
-            onChange={e => { setConfirm(e.target.value); setError('') }}
-            placeholder="Repeat password"
-            autoComplete="new-password"
-            className="input-field"
-          />
-        </div>
-        {error && (
-          <p className="text-sm text-red-400 bg-red-900/20 border border-red-800/40 rounded-lg px-3 py-2">
-            {error}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={loading}
-          className="btn-primary w-full py-3 text-base font-semibold mt-2 disabled:opacity-50"
-        >
-          {loading ? 'Creating account…' : 'Create Account'}
-        </button>
-      </form>
-    </div>
-  )
-}
-
-// --- Login screen ---
-
-function LoginForm({ onLogin }) {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
-    const ok = await verifyCredentials(username, password)
-    setLoading(false)
-    if (ok) {
-      localStorage.setItem(AUTH_KEY, '1')
+    try {
+      if (isSignUp) {
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
+        await updateProfile(cred.user, { displayName: displayName.trim() })
+      } else {
+        await signInWithEmailAndPassword(auth, email.trim(), password)
+      }
       onLogin()
-    } else {
-      setError('Invalid username or password')
-      setPassword('')
+    } catch (err) {
+      setError(friendlyError(err.code))
+    } finally {
+      setLoading(false)
     }
   }
 
   return (
     <div className="fixed inset-0 bg-gray-900 flex flex-col items-center justify-center p-6">
       <Logo />
-      <p className="text-sm text-gray-500 -mt-6 mb-6">Sign in to continue</p>
+      <p className="text-sm text-gray-400 mb-6 text-center -mt-6">
+        {isSignUp ? 'Create your account to get started.' : 'Sign in to continue'}
+      </p>
       <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4">
+        {isSignUp && (
+          <div>
+            <label className="block text-xs font-medium text-gray-400 mb-1.5">Your Name</label>
+            <input
+              type="text"
+              value={displayName}
+              onChange={e => { setDisplayName(e.target.value); setError('') }}
+              placeholder="e.g. John Smith"
+              autoComplete="name"
+              className="input-field"
+            />
+          </div>
+        )}
         <div>
-          <label className="block text-xs font-medium text-gray-400 mb-1.5">Username</label>
+          <label className="block text-xs font-medium text-gray-400 mb-1.5">Email</label>
           <input
-            type="text"
-            value={username}
-            onChange={e => { setUsername(e.target.value); setError('') }}
-            placeholder="Username"
+            type="email"
+            value={email}
+            onChange={e => { setEmail(e.target.value); setError('') }}
+            placeholder="name@example.com"
             autoCapitalize="none"
             autoCorrect="off"
-            autoComplete="username"
+            autoComplete="email"
             className="input-field"
           />
         </div>
@@ -214,13 +139,26 @@ function LoginForm({ onLogin }) {
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={e => { setPassword(e.target.value); setError('') }}
-              placeholder="Password"
-              autoComplete="current-password"
+              placeholder={isSignUp ? 'At least 6 characters' : 'Password'}
+              autoComplete={isSignUp ? 'new-password' : 'current-password'}
               className="input-field pr-10"
             />
             <EyeButton show={showPassword} onToggle={() => setShowPassword(v => !v)} />
           </div>
         </div>
+        {isSignUp && (
+          <div>
+            <label className="block text-xs font-medium text-gray-400 mb-1.5">Confirm Password</label>
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={confirm}
+              onChange={e => { setConfirm(e.target.value); setError('') }}
+              placeholder="Repeat password"
+              autoComplete="new-password"
+              className="input-field"
+            />
+          </div>
+        )}
         {error && (
           <p className="text-sm text-red-400 bg-red-900/20 border border-red-800/40 rounded-lg px-3 py-2">
             {error}
@@ -231,25 +169,17 @@ function LoginForm({ onLogin }) {
           disabled={loading}
           className="btn-primary w-full py-3 text-base font-semibold mt-2 disabled:opacity-50"
         >
-          {loading ? 'Signing in…' : 'Sign In'}
+          {loading
+            ? (isSignUp ? 'Creating account...' : 'Signing in...')
+            : (isSignUp ? 'Create Account' : 'Sign In')}
         </button>
       </form>
+      <button
+        onClick={() => { setIsSignUp(v => !v); setError('') }}
+        className="mt-6 text-sm text-gray-500 hover:text-amber-400 transition-colors"
+      >
+        {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
+      </button>
     </div>
   )
-}
-
-// --- Main export ---
-
-export default function LoginScreen({ onLogin }) {
-  const [isSetup, setIsSetup] = useState(null)
-
-  useEffect(() => {
-    setIsSetup(!hasStoredCredentials())
-  }, [])
-
-  if (isSetup === null) return null // brief flash prevention
-
-  return isSetup
-    ? <SetupScreen onSetup={onLogin} />
-    : <LoginForm onLogin={onLogin} />
 }

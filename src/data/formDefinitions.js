@@ -241,6 +241,62 @@ export const avgas100llRefuelerMonthly = buildRefuelerMonthly(
   ['100LL AvGas']
 )
 
+// ─── Battery Inspection ────────────────────────────────────────────────────
+
+export const batteryInspection = {
+  id: 'batteryInspection',
+  label: 'Battery Inspection',
+  shortLabel: 'Battery',
+  frequency: 'other',
+  appliesTo: { assetType: null, fuelTypes: null },
+  sections: [
+    {
+      id: 'batteryIdentification',
+      label: 'Battery Identification',
+      fields: [
+        { id: 'equipmentId', label: 'Equipment / Vehicle ID', type: 'text', required: true },
+        { id: 'batteryMake', label: 'Battery Make / Brand', type: 'text' },
+        { id: 'batteryModel', label: 'Battery Model / Part #', type: 'text' },
+        { id: 'installDate', label: 'Date Installed', type: 'date' },
+      ],
+    },
+    {
+      id: 'visualInspection',
+      label: 'Visual Inspection',
+      fields: [
+        { id: 'caseCondition', label: 'Case / Housing Condition (Good)', type: 'yesno' },
+        { id: 'terminalCorrosion', label: 'Terminals Free of Corrosion', type: 'yesno' },
+        { id: 'cablesSecure', label: 'Cables Secure and Undamaged', type: 'yesno' },
+        { id: 'ventCaps', label: 'Vent Caps / Covers in Place', type: 'yesno' },
+        { id: 'leaks', label: 'Free of Leaks or Bulging', type: 'yesno' },
+        { id: 'mountSecure', label: 'Battery Mount / Hold-Down Secure', type: 'yesno' },
+        { id: 'cleanDry', label: 'Battery Top Clean and Dry', type: 'yesno' },
+      ],
+    },
+    {
+      id: 'electricalTest',
+      label: 'Electrical Test',
+      fields: [
+        { id: 'voltage', label: 'Voltage Reading', type: 'number', unit: 'V', step: 0.01 },
+        { id: 'specificGravity', label: 'Specific Gravity (if applicable)', type: 'number', step: 0.001 },
+        { id: 'loadTestPass', label: 'Load Test Pass', type: 'yesno' },
+        { id: 'chargerWorking', label: 'Charger / Maintainer Functioning', type: 'yesno' },
+      ],
+    },
+    {
+      id: 'maintenanceActions',
+      label: 'Maintenance Actions',
+      fields: [
+        { id: 'terminalsServiced', label: 'Terminals Cleaned / Serviced', type: 'yesno' },
+        { id: 'waterLevel', label: 'Electrolyte / Water Level Topped Off', type: 'choice', options: ['Topped Off', 'OK', 'N/A (Sealed)'] },
+        { id: 'replacementNeeded', label: 'Replacement Needed', type: 'yesno' },
+        { id: 'notes', label: 'Notes / Comments', type: 'text' },
+        { id: 'photo', label: 'Photo', type: 'photo' },
+      ],
+    },
+  ],
+}
+
 // ─── Registry & Helpers ─────────────────────────────────────────────────────
 
 export const ALL_FORMS = [
@@ -249,6 +305,7 @@ export const ALL_FORMS = [
   avgas100llFarmMonthly,
   jetARefuelerMonthly,
   avgas100llRefuelerMonthly,
+  batteryInspection,
 ]
 
 export function getFormsForAsset(asset) {

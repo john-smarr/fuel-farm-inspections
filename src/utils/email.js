@@ -1,9 +1,7 @@
 import { DAILY_CHECK_LABELS, MONTHLY_ITEMS } from '../data/constants'
-import { getSettings } from '../data/storage'
 
-export function buildDailyEmailUrl({ facility, inspection }) {
-  const settings = getSettings()
-  const to = settings.emailRecipients.join(',')
+export function buildDailyEmailUrl({ facility, inspection, settings }) {
+  const to = (settings?.emailRecipients || []).join(',')
 
   const failedItems = Object.entries(inspection.checks || {})
     .filter(([, val]) => val === false)
@@ -39,9 +37,8 @@ export function buildDailyEmailUrl({ facility, inspection }) {
   return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 }
 
-export function buildMonthlyEmailUrl({ facility, inspection }) {
-  const settings = getSettings()
-  const to = settings.emailRecipients.join(',')
+export function buildMonthlyEmailUrl({ facility, inspection, settings }) {
+  const to = (settings?.emailRecipients || []).join(',')
 
   const commentItems = Object.entries(inspection.items || {})
     .filter(([, item]) => item.rating === 'C')

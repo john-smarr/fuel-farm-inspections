@@ -1,173 +1,172 @@
-// localStorage keys
-const KEYS = {
-  FACILITIES: 'ffi_facilities',
-  ACTIVE_FACILITY: 'ffi_activeFacilityId',
-  daily: (facilityId, assetId, date) => `ffi_daily_${facilityId}_${assetId}_${date}`,
-  monthly: (facilityId, assetId, yearMonth) => `ffi_monthly_${facilityId}_${assetId}_${yearMonth}`,
+import { db, auth } from './firebase'
+import {
+  collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, where,
+  writeBatch
+} from 'firebase/firestore'
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function uid() {
+  return auth.currentUser?.uid
 }
 
-// Generic helpers
-function getJSON(key, fallback = null) {
-  try {
-    const raw = localStorage.getItem(key)
-    if (raw === null) return fallback
-    return JSON.parse(raw)
-  } catch {
-    return fallback
-  }
+function userDoc(path) {
+  return doc(db, 'users', uid(), ...path.split('/'))
 }
 
-function setJSON(key, value) {
-  localStorage.setItem(key, JSON.stringify(value))
+function userCollection(path) {
+  return collection(db, 'users', uid(), ...path.split('/'))
 }
 
-// ─── Facilities ────────────────────────────────────────────────────────────
-
-export function getFacilities() {
-  return getJSON(KEYS.FACILITIES, [])
-}
-
-export function saveFacility(facility) {
-  const facilities = getFacilities()
-  const idx = facilities.findIndex(f => f.id === facility.id)
-  if (idx >= 0) {
-    facilities[idx] = facility
-  } else {
-    facilities.push(facility)
-  }
-  setJSON(KEYS.FACILITIES, facilities)
-}
-
-export function deleteFacility(id) {
-  const facilities = getFacilities().filter(f => f.id !== id)
-  setJSON(KEYS.FACILITIES, facilities)
-  // Clear active if deleted
-  if (getActiveFacilityId() === id) {
-    localStorage.removeItem(KEYS.ACTIVE_FACILITY)
-  }
-}
-
-// ─── Active Facility ────────────────────────────────────────────────────────
-
-export function getActiveFacilityId() {
-  return localStorage.getItem(KEYS.ACTIVE_FACILITY) || null
-}
-
-export function setActiveFacilityId(id) {
-  if (id) {
-    localStorage.setItem(KEYS.ACTIVE_FACILITY, id)
-  } else {
-    localStorage.removeItem(KEYS.ACTIVE_FACILITY)
-  }
-}
-
-// ─── Daily Inspections ──────────────────────────────────────────────────────
-
-export function saveDailyInspection(inspection) {
-  const key = KEYS.daily(inspection.facilityId, inspection.assetId, inspection.date)
-  setJSON(key, inspection)
-}
-
-export function getDailyInspection(facilityId, assetId, date) {
-  return getJSON(KEYS.daily(facilityId, assetId, date), null)
-}
-
-export function deleteDailyInspection(facilityId, assetId, date) {
-  localStorage.removeItem(KEYS.daily(facilityId, assetId, date))
-}
-
-// Returns { date: [inspection, ...] } for all assets on each day
-export function getDailyInspectionsForMonth(facilityId, yearMonth) {
-  const prefix = `ffi_daily_${facilityId}_`
-  const result = {}
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (key?.startsWith(prefix)) {
-      // Key format: ffi_daily_{facilityId}_{assetId}_{YYYY-MM-DD}
-      const datePart = key.slice(-10) // last 10 chars = YYYY-MM-DD
-      if (datePart.startsWith(yearMonth)) {
-        const inspection = getJSON(key, null)
-        if (inspection) {
-          if (!result[datePart]) result[datePart] = []
-          result[datePart].push(inspection)
-        }
-      }
-    }
-  }
-  return result
-}
-
-// ─── Monthly Inspections ─────────────────────────────────────────────────────
-
-export function saveMonthlyInspection(inspection) {
-  const key = KEYS.monthly(inspection.facilityId, inspection.assetId, inspection.yearMonth)
-  setJSON(key, inspection)
-}
-
-export function getMonthlyInspection(facilityId, assetId, yearMonth) {
-  return getJSON(KEYS.monthly(facilityId, assetId, yearMonth), null)
-}
-
-export function deleteMonthlyInspection(facilityId, assetId, yearMonth) {
-  localStorage.removeItem(KEYS.monthly(facilityId, assetId, yearMonth))
-}
-
-// ─── Generic Form Data ───────────────────────────────────────────────────────
-// Key pattern: ffi_{formId}_{facilityId}_{assetId}_{datePart}
-// datePart is YYYY-MM-DD for daily forms, YYYY-MM for monthly forms
-
-function formKey(formId, facilityId, assetId, datePart) {
-  return `ffi_${formId}_${facilityId}_${assetId}_${datePart}`
-}
-
-export function saveFormData(formId, data) {
-  const key = formKey(formId, data.facilityId, data.assetId, data.datePart)
-  setJSON(key, data)
-}
-
-export function getFormData(formId, facilityId, assetId, datePart) {
-  return getJSON(formKey(formId, facilityId, assetId, datePart), null)
-}
-
-export function deleteFormData(formId, facilityId, assetId, datePart) {
-  localStorage.removeItem(formKey(formId, facilityId, assetId, datePart))
-}
-
-// Returns { datePart: data } for a given form+facility in a month
-export function getFormDataForMonth(formId, facilityId, yearMonth) {
-  const prefix = `ffi_${formId}_${facilityId}_`
-  const result = {}
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (key?.startsWith(prefix)) {
-      const data = getJSON(key, null)
-      if (data && data.datePart && data.datePart.startsWith(yearMonth)) {
-        result[data.datePart] = data
-      }
-    }
-  }
-  return result
-}
-
-// ─── App Settings ─────────────────────────────────────────────────────────────
-export function getSettings() {
-  return getJSON('ffi_settings', { emailRecipients: [] })
-}
-
-export function saveSettings(settings) {
-  setJSON('ffi_settings', settings)
-}
-
-// ─── UUID helper ─────────────────────────────────────────────────────────────
+// ─── UUID helper ────────────────────────────────────────────────────────────
 
 export function generateId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID()
   }
-  // Fallback
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
     const r = (Math.random() * 16) | 0
     const v = c === 'x' ? r : (r & 0x3) | 0x8
     return v.toString(16)
   })
+}
+
+// ─── Facilities ─────────────────────────────────────────────────────────────
+
+export async function getFacilities() {
+  const snap = await getDocs(userCollection('facilities'))
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+}
+
+export async function saveFacility(facility) {
+  await setDoc(userDoc(`facilities/${facility.id}`), facility)
+}
+
+export async function deleteFacility(id) {
+  await deleteDoc(userDoc(`facilities/${id}`))
+  // Clear active if deleted
+  const activeId = await getActiveFacilityId()
+  if (activeId === id) {
+    await setActiveFacilityId(null)
+  }
+}
+
+// ─── Active Facility ────────────────────────────────────────────────────────
+
+export async function getActiveFacilityId() {
+  const snap = await getDoc(userDoc('settings/activeFacility'))
+  return snap.exists() ? snap.data().id : null
+}
+
+export async function setActiveFacilityId(id) {
+  if (id) {
+    await setDoc(userDoc('settings/activeFacility'), { id })
+  } else {
+    await deleteDoc(userDoc('settings/activeFacility'))
+  }
+}
+
+// ─── Daily Inspections ──────────────────────────────────────────────────────
+
+function dailyDocId(facilityId, assetId, date) {
+  return `${facilityId}_${assetId}_${date}`
+}
+
+export async function saveDailyInspection(inspection) {
+  const docId = dailyDocId(inspection.facilityId, inspection.assetId, inspection.date)
+  await setDoc(userDoc(`dailyInspections/${docId}`), inspection)
+}
+
+export async function getDailyInspection(facilityId, assetId, date) {
+  const snap = await getDoc(userDoc(`dailyInspections/${dailyDocId(facilityId, assetId, date)}`))
+  return snap.exists() ? snap.data() : null
+}
+
+export async function deleteDailyInspection(facilityId, assetId, date) {
+  await deleteDoc(userDoc(`dailyInspections/${dailyDocId(facilityId, assetId, date)}`))
+}
+
+export async function getDailyInspectionsForMonth(facilityId, yearMonth) {
+  const q = query(
+    userCollection('dailyInspections'),
+    where('facilityId', '==', facilityId)
+  )
+  const snap = await getDocs(q)
+  const result = {}
+  snap.docs.forEach(d => {
+    const data = d.data()
+    if (data.date && data.date.startsWith(yearMonth)) {
+      if (!result[data.date]) result[data.date] = []
+      result[data.date].push(data)
+    }
+  })
+  return result
+}
+
+// ─── Monthly Inspections ────────────────────────────────────────────────────
+
+function monthlyDocId(facilityId, assetId, yearMonth) {
+  return `${facilityId}_${assetId}_${yearMonth}`
+}
+
+export async function saveMonthlyInspection(inspection) {
+  const docId = monthlyDocId(inspection.facilityId, inspection.assetId, inspection.yearMonth)
+  await setDoc(userDoc(`monthlyInspections/${docId}`), inspection)
+}
+
+export async function getMonthlyInspection(facilityId, assetId, yearMonth) {
+  const snap = await getDoc(userDoc(`monthlyInspections/${monthlyDocId(facilityId, assetId, yearMonth)}`))
+  return snap.exists() ? snap.data() : null
+}
+
+export async function deleteMonthlyInspection(facilityId, assetId, yearMonth) {
+  await deleteDoc(userDoc(`monthlyInspections/${monthlyDocId(facilityId, assetId, yearMonth)}`))
+}
+
+// ─── Generic Form Data ──────────────────────────────────────────────────────
+
+function formDocId(formId, facilityId, assetId, datePart) {
+  return `${formId}_${facilityId}_${assetId}_${datePart}`
+}
+
+export async function saveFormData(formId, data) {
+  const docId = formDocId(formId, data.facilityId, data.assetId, data.datePart)
+  await setDoc(userDoc(`formData/${docId}`), { ...data, formId })
+}
+
+export async function getFormData(formId, facilityId, assetId, datePart) {
+  const snap = await getDoc(userDoc(`formData/${formDocId(formId, facilityId, assetId, datePart)}`))
+  return snap.exists() ? snap.data() : null
+}
+
+export async function deleteFormData(formId, facilityId, assetId, datePart) {
+  await deleteDoc(userDoc(`formData/${formDocId(formId, facilityId, assetId, datePart)}`))
+}
+
+export async function getFormDataForMonth(formId, facilityId, yearMonth) {
+  const q = query(
+    userCollection('formData'),
+    where('formId', '==', formId),
+    where('facilityId', '==', facilityId)
+  )
+  const snap = await getDocs(q)
+  const result = {}
+  snap.docs.forEach(d => {
+    const data = d.data()
+    if (data.datePart && data.datePart.startsWith(yearMonth)) {
+      result[data.datePart] = data
+    }
+  })
+  return result
+}
+
+// ─── App Settings ───────────────────────────────────────────────────────────
+
+export async function getSettings() {
+  const snap = await getDoc(userDoc('settings/app'))
+  return snap.exists() ? snap.data() : { emailRecipients: [] }
+}
+
+export async function saveSettings(settings) {
+  await setDoc(userDoc('settings/app'), settings)
 }

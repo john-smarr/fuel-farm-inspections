@@ -257,8 +257,8 @@ export default function AssetSetup({ facility, onClose, onUpdate }) {
   const tanks = assets.filter(a => a.type === 'tank')
   const trucks = assets.filter(a => a.type === 'truck')
 
-  const persist = (updated) => {
-    saveFacility({ ...facility, assets: updated })
+  const persist = async (updated) => {
+    await saveFacility({ ...facility, assets: updated })
     setAssets(updated)
     if (onUpdate) onUpdate()
   }
