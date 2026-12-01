@@ -105,7 +105,7 @@ export default function LoginScreen({ onLogin }) {
       <p className="text-sm text-gray-400 mb-6 text-center -mt-6">
         {isSignUp ? 'Create your account to get started.' : 'Sign in to continue'}
       </p>
-      <form onSubmit={handleSubmit} className="w-full max-w-sm md:max-w-md space-y-4">
+      <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-4">
         {isSignUp && (
           <div>
             <label className="block text-xs font-medium text-gray-400 mb-1.5">Your Name</label>

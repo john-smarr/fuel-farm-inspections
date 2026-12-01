@@ -69,7 +69,7 @@ function ManualPicker({ facility, onSelect }) {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="p-4 space-y-6 max-w-lg md:max-w-2xl mx-auto">
+      <div className="p-4 space-y-6 max-w-lg mx-auto">
         <div className="bg-amber-900/20 border border-amber-700/40 rounded-xl px-4 py-3 flex items-start gap-3">
           <svg className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -80,7 +80,7 @@ function ManualPicker({ facility, onSelect }) {
         {tanks.length > 0 && (
           <section>
             <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Tanks</h3>
-            <div className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
+            <div className="space-y-2">
               {tanks.map(asset => (
                 <button
                   key={asset.id}
@@ -111,7 +111,7 @@ function ManualPicker({ facility, onSelect }) {
         {trucks.length > 0 && (
           <section>
             <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Trucks</h3>
-            <div className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
+            <div className="space-y-2">
               {trucks.map(asset => (
                 <button
                   key={asset.id}

@@ -77,7 +77,7 @@ export default function App() {
   const displayName = auth.currentUser?.displayName || auth.currentUser?.email || ''
 
   return (
-    <div className="flex flex-col h-screen bg-gray-900 text-gray-100 max-w-screen-lg mx-auto">
+    <div className="flex flex-col h-screen bg-gray-900 text-gray-100 max-w-2xl mx-auto">
       {/* Header */}
       <header className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex-shrink-0 safe-top no-print">
         <div className="flex items-center justify-between">

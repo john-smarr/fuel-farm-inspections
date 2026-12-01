@@ -118,7 +118,7 @@ export default function CalendarGrid({ facilityId, facility }) {
   return (
     <>
       <div className="flex-1 overflow-y-auto">
-        <div className="p-4 max-w-lg md:max-w-2xl mx-auto">
+        <div className="p-4 max-w-lg mx-auto">
           {/* Month navigation */}
           <div className="flex items-center justify-between mb-4">
             <button
@@ -186,7 +186,7 @@ export default function CalendarGrid({ facilityId, facility }) {
           </div>
 
           {/* Calendar grid */}
-          <div className="grid grid-cols-7 gap-1 md:gap-2">
+          <div className="grid grid-cols-7 gap-1">
             {cells.map((day, idx) => {
               if (!day) {
                 return <div key={`empty-${idx}`} className="aspect-square" />
