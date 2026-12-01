@@ -77,10 +77,10 @@ export default function App() {
   const displayName = auth.currentUser?.displayName || auth.currentUser?.email || ''
 
   return (
-    <div className="flex flex-col h-screen bg-gray-900 text-gray-100 max-w-2xl mx-auto">
+    <div className="flex flex-col h-screen bg-gray-900 text-gray-100">
       {/* Header */}
       <header className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex-shrink-0 safe-top no-print">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between max-w-2xl mx-auto">
           <div className="flex items-center gap-2.5">
             <div>
               <h1 className="text-sm font-bold text-white leading-tight">Fuel Farm Inspector</h1>
@@ -133,7 +133,7 @@ export default function App() {
       </header>
 
       {/* Main content area */}
-      <main className="flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: '65px' }}>
+      <main className="flex-1 overflow-hidden flex flex-col max-w-2xl mx-auto w-full" style={{ paddingBottom: '65px' }}>
         {/* Tab: Scan */}
         {activeTab === 'scan' && (
           <ScannerView
