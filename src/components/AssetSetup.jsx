@@ -295,7 +295,7 @@ export default function AssetSetup({ facility, onClose, onUpdate }) {
         return asset ? <QRModal asset={asset} facility={facility} onClose={() => setShowQRFor(null)} /> : null
       })()}
       <div className="fixed inset-0 bg-black/60 z-40" />
-      <div className="fixed inset-0 z-50 bg-gray-900 flex flex-col max-w-screen-sm mx-auto">
+      <div className="fixed inset-0 z-50 bg-gray-900 flex flex-col max-w-screen-lg mx-auto">
 
         {/* Header */}
         <header className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex-shrink-0 flex items-center gap-3 safe-top">
@@ -316,7 +316,7 @@ export default function AssetSetup({ facility, onClose, onUpdate }) {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto">
-          <div className="p-4 space-y-8 max-w-lg mx-auto pb-8">
+          <div className="p-4 space-y-8 max-w-lg md:max-w-2xl mx-auto pb-8">
 
             {/* ── Tanks ── */}
             <section>
@@ -343,7 +343,7 @@ export default function AssetSetup({ facility, onClose, onUpdate }) {
                 <p className="text-sm text-gray-600 italic">No tanks configured yet.</p>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                 {tanks.map(tank => (
                   <div key={tank.id} className="card p-4">
                     {confirmDeleteId === tank.id ? (
@@ -445,7 +445,7 @@ export default function AssetSetup({ facility, onClose, onUpdate }) {
                 <p className="text-sm text-gray-600 italic">No trucks configured yet.</p>
               )}
 
-              <div className="space-y-2">
+              <div className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                 {trucks.map(truck => (
                   <div key={truck.id} className="card p-4">
                     {confirmDeleteId === truck.id ? (

@@ -140,7 +140,7 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
   return (
     <div className="flex-1 overflow-y-auto relative">
       {showPrivacy && <PrivacyPolicyScreen onClose={() => setShowPrivacy(false)} />}
-      <div className="p-4 space-y-4 max-w-lg mx-auto">
+      <div className="p-4 space-y-4 max-w-lg md:max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
@@ -207,7 +207,7 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
             <p className="text-xs mt-1">Tap Add to create your first facility</p>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
             {facilities.map(facility => {
               const isActive = facility.id === activeFacilityId
               const confirmingDelete = confirmDeleteId === facility.id

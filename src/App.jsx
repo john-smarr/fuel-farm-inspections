@@ -77,7 +77,7 @@ export default function App() {
   const displayName = auth.currentUser?.displayName || auth.currentUser?.email || ''
 
   return (
-    <div className="flex flex-col h-screen bg-gray-900 text-gray-100 max-w-screen-sm mx-auto">
+    <div className="flex flex-col h-screen bg-gray-900 text-gray-100 max-w-screen-lg mx-auto">
       {/* Header */}
       <header className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex-shrink-0 safe-top no-print">
         <div className="flex items-center justify-between">
@@ -204,7 +204,7 @@ export default function App() {
             onClick={() => setShowLegend(false)}
           />
           <div className="fixed inset-x-4 bottom-4 top-4 z-50 overflow-y-auto rounded-2xl animate-slide-up"
-            style={{ maxWidth: '480px', margin: '16px auto' }}
+            style={{ maxWidth: '640px', margin: '16px auto' }}
           >
             <ReferenceLegend onClose={() => setShowLegend(false)} />
           </div>

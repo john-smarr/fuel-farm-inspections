@@ -222,7 +222,7 @@ export default function HelpScreen({ onClose }) {
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto">
-        <div className="p-4 max-w-lg mx-auto space-y-3 pb-8">
+        <div className="p-4 max-w-lg md:max-w-2xl mx-auto space-y-3 pb-8">
           <p className="text-xs text-gray-500 pb-1">
             Tap any section to expand it.
           </p>

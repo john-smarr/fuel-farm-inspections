@@ -215,7 +215,7 @@ export default function MonthlyInspection({ facilityId, facility }) {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="p-4 max-w-lg mx-auto pb-6">
+      <div className="p-4 max-w-lg md:max-w-2xl mx-auto pb-6">
 
         {/* Asset selector */}
         {assets.length === 0 ? (
@@ -368,7 +368,7 @@ export default function MonthlyInspection({ facilityId, facility }) {
         </div>
 
         {/* Inspection items */}
-        <div className="space-y-4">
+        <div className="space-y-4 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
           {Object.entries(MONTHLY_ITEMS).map(([key, itemDef]) => {
             const item = items[key] || { ...DEFAULT_ITEM }
             return (
