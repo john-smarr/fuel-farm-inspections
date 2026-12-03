@@ -5,6 +5,7 @@ import { compressPhoto } from '../utils/photo'
 import DailyEntryForm from './DailyEntryForm'
 import FormPicker from './FormPicker'
 import GenericFormRenderer from './GenericFormRenderer'
+import ReceiptOfFuelForm from './ReceiptOfFuelForm'
 
 function getTodayStr() {
   const d = new Date()
@@ -430,6 +431,7 @@ export default function ScannerView({ facility, facilityId }) {
             onSelectLegacyDaily={() => setSelectedForm('legacyDaily')}
             onSelectLegacyMonthly={() => setSelectedForm('legacyMonthly')}
             onSelectGenericForm={(form) => setSelectedForm(form)}
+            onSelectReceiptOfFuel={() => setSelectedForm('receiptOfFuel')}
             onClose={handleFormClose}
           />
         )}
@@ -443,7 +445,17 @@ export default function ScannerView({ facility, facilityId }) {
             onSaved={handleFormClose}
           />
         )}
-        {found && selectedForm && selectedForm !== 'legacyDaily' && selectedForm !== 'legacyMonthly' && (
+        {found && selectedForm === 'receiptOfFuel' && (
+          <ReceiptOfFuelForm
+            facilityId={found.facility.id}
+            facility={found.facility}
+            asset={found.asset}
+            datePart={getTodayStr()}
+            onClose={handleFormClose}
+            onSaved={handleFormClose}
+          />
+        )}
+        {found && selectedForm && selectedForm !== 'legacyDaily' && selectedForm !== 'legacyMonthly' && selectedForm !== 'receiptOfFuel' && (
           <GenericFormRenderer
             formDefinition={selectedForm}
             facilityId={found.facility.id}

@@ -12,64 +12,6 @@
 //   photo    — Photo capture
 //   counter  — Integer with +/- buttons
 
-// ─── Daily / Receipt of Fuel ────────────────────────────────────────────────
-
-export const dailyReceiptOfFuel = {
-  id: 'dailyReceiptOfFuel',
-  label: 'Daily / Receipt of Fuel',
-  shortLabel: 'Receipt of Fuel',
-  frequency: 'daily',
-  appliesTo: { assetType: null, fuelTypes: null },
-  sections: [
-    {
-      id: 'productDelivery',
-      label: 'Product & Delivery',
-      fields: [
-        { id: 'product', label: 'Product', type: 'choice', options: ['Jet A', 'Jet A w/FSII', 'Avgas 100LL'], required: true },
-        { id: 'deliveries', label: 'Deliveries', type: 'counter', min: 0, max: 4 },
-        { id: 'aircraftFuelingDispensed', label: 'Aircraft Fueling Dispensed', type: 'counter', min: 0, max: 6 },
-      ],
-    },
-    {
-      id: 'transferChain',
-      label: 'Transfer Chain',
-      fields: [
-        { id: 'truckToStorage', label: 'Transport Truck to Storage Tank', type: 'yesno' },
-        { id: 'storageTransfer', label: 'Storage Transfer', type: 'yesno' },
-        { id: 'storageToRefueler', label: 'Storage Tank to Refueler', type: 'yesno' },
-        { id: 'refuelerToAircraft', label: 'Refueler to Aircraft', type: 'yesno' },
-      ],
-    },
-    {
-      id: 'fsiiInjection',
-      label: 'FSII Injection',
-      fields: [
-        { id: 'fsiiEquipment', label: 'FSII Injection Equipment', type: 'choice', options: ['Fuel Farm', 'Refueler', 'None'] },
-        { id: 'fsiiPrimaryStorage', label: 'FSII Primary Storage', type: 'choice', options: ['Pails', 'Drums', 'Totes'] },
-        { id: 'fsiiDesiccantFilter', label: 'FSII Desiccant Filter on Primary Storage (Good)', type: 'yesno' },
-        { id: 'accidentReportingPlacard', label: 'Aircraft Accident Reporting Placard', type: 'yesno' },
-        { id: 'afqar', label: 'Aviation Fuel Quality Assurance Requirements (AFQAR)', type: 'yesno' },
-      ],
-    },
-    {
-      id: 'receiptOfFuel',
-      label: 'Receipt of Fuel',
-      fields: [
-        { id: 'bolDate', label: 'Bill of Lading (BOL) Date', type: 'date' },
-        { id: 'coaDate', label: 'Certificate of Analysis (COA) Date', type: 'date' },
-        { id: 'apiGravityBol', label: 'API Gravity on BOL', type: 'number', step: 0.1 },
-        { id: 'fboObservedTemp', label: 'FBO Observed Temperature', type: 'number', unit: '\u00B0F', step: 0.1 },
-        { id: 'fboObservedApi', label: 'FBO Observed API Gravity', type: 'number', step: 0.1 },
-        { id: 'fboCorrectedApi', label: 'FBO Corrected API Gravity', type: 'number', step: 0.1 },
-        { id: 'receiptWhiteBucket', label: 'White Bucket: Particulate/Moisture Rating', type: 'sumpCode' },
-        { id: 'fsiiBol', label: 'Presence of FSII indicated on BOL', type: 'yesno' },
-        { id: 'bolGrossGallons', label: 'BOL: Gross Gallons of Fuel', type: 'number', step: 1 },
-        { id: 'bolFsiiGallons', label: 'BOL: FSII Gallons', type: 'number', step: 0.1 },
-      ],
-    },
-  ],
-}
-
 // ─── Fuel Farm Monthly (Jet A and 100LL share same structure) ───────────────
 
 function buildFuelFarmMonthly(id, label, shortLabel, fuelTypes) {
@@ -300,7 +242,6 @@ export const batteryInspection = {
 // ─── Registry & Helpers ─────────────────────────────────────────────────────
 
 export const ALL_FORMS = [
-  dailyReceiptOfFuel,
   jetFuelFarmMonthly,
   avgas100llFarmMonthly,
   jetARefuelerMonthly,

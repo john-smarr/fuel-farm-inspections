@@ -1,7 +1,7 @@
 import React from 'react'
 import { getFormsForAsset } from '../data/formDefinitions'
 
-export default function FormPicker({ facility, asset, date, onSelectLegacyDaily, onSelectLegacyMonthly, onSelectGenericForm, onClose }) {
+export default function FormPicker({ facility, asset, date, onSelectLegacyDaily, onSelectLegacyMonthly, onSelectGenericForm, onSelectReceiptOfFuel, onClose }) {
   const availableForms = getFormsForAsset(asset)
   const dailyForms = availableForms.filter(f => f.frequency === 'daily')
   const monthlyForms = availableForms.filter(f => f.frequency === 'monthly')
@@ -47,6 +47,13 @@ export default function FormPicker({ facility, asset, date, onSelectLegacyDaily,
                 >
                   <div className="font-semibold text-white text-sm">Daily Inspection</div>
                   <p className="text-xs text-gray-500 mt-0.5">Checklist, sump codes, DP pressure</p>
+                </button>
+                <button
+                  onClick={onSelectReceiptOfFuel}
+                  className="w-full text-left px-4 py-3 rounded-xl border border-gray-700 bg-gray-800 hover:bg-gray-700 hover:border-gray-500 transition-all"
+                >
+                  <div className="font-semibold text-white text-sm">Receipt of Fuel</div>
+                  <p className="text-xs text-gray-500 mt-0.5">API gravity verification, shipping docs, FSII, sump codes</p>
                 </button>
                 {dailyForms.map(form => (
                   <button
