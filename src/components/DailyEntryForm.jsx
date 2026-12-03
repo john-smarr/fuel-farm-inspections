@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { DAILY_CHECK_LABELS } from '../data/constants'
 import { saveDailyInspection, getDailyInspection, generateId, getSettings } from '../data/storage'
-import { buildDailyEmailUrl } from '../utils/email'
+import { sendFailureAlert } from '../utils/alertApi'
 import { compressPhoto } from '../utils/photo'
 import SumpCodePicker from './SumpCodePicker'
 import { DailyExportView } from './ExportView'
@@ -220,11 +220,20 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
     const settings = await getSettings()
     const anyFail = Object.values(checks).some(v => v === false)
     if (anyFail && settings.emailRecipients.length > 0) {
-      const url = buildDailyEmailUrl({ facility, inspection, settings })
-      if (url) {
-        setEmailAlertUrl(url)
-        return
-      }
+      const selectedAsset = assets.find(a => a.id === selectedAssetId)
+      const failures = Object.entries(checks)
+        .filter(([, v]) => v === false)
+        .map(([key]) => ({ label: DAILY_CHECK_LABELS[key] || key, note: failNotes[key] || '' }))
+      sendFailureAlert({
+        to: settings.emailRecipients,
+        subject: `[ALERT] Daily Inspection Failure — ${facility?.name || ''} — ${date}`,
+        facilityName: facility?.name,
+        formType: 'Daily Inspection',
+        date,
+        assetName: selectedAsset?.name,
+        inspector: managerTrainer,
+        failures,
+      })
     }
 
     onClose()
@@ -744,29 +753,11 @@ export default function DailyEntryForm({ date, facilityId, facility, initialAsse
 
         {/* Action buttons */}
         <div className="px-4 py-4 border-t border-gray-800 bg-gray-900 safe-bottom">
-          {emailAlertUrl && (
-            <div className="mb-3 flex items-center justify-between bg-amber-900/30 border border-amber-600/40 rounded-xl px-3 py-2.5">
-              <span className="text-sm text-amber-300 font-medium">Failures recorded</span>
-              <button
-                onClick={() => {
-                  if (typeof window !== 'undefined') window.open(emailAlertUrl)
-                  onClose()
-                }}
-                className="text-xs bg-amber-500 hover:bg-amber-400 text-gray-900 font-bold px-3 py-1.5 rounded-lg transition-colors"
-              >
-                Send Email Alert
-              </button>
-            </div>
-          )}
           <div className="flex gap-3">
-            <button onClick={onClose} className="btn-secondary flex-1">
-              {emailAlertUrl ? 'Skip & Close' : 'Cancel'}
+            <button onClick={onClose} className="btn-secondary flex-1">Cancel</button>
+            <button onClick={handleSave} className="btn-primary flex-1">
+              {existingRecord ? 'Update' : 'Save'} Inspection
             </button>
-            {!emailAlertUrl && (
-              <button onClick={handleSave} className="btn-primary flex-1">
-                {existingRecord ? 'Update' : 'Save'} Inspection
-              </button>
-            )}
           </div>
         </div>
       </div>

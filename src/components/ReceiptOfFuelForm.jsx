@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { saveFormData, getFormData, generateId } from '../data/storage'
+import { saveFormData, getFormData, generateId, getSettings } from '../data/storage'
 import { compressPhoto } from '../utils/photo'
 import { correctApiGravity, apiGravityDifference, isApiGravityWithinRange } from '../utils/apiGravity'
+import { sendFailureAlert } from '../utils/alertApi'
 import SumpCodePicker from './SumpCodePicker'
 
 const FORM_ID = 'receiptOfFuel'
@@ -263,6 +264,39 @@ export default function ReceiptOfFuelForm({ facilityId, facility, asset, datePar
     }
     await saveFormData(FORM_ID, record)
     setExistingRecord(record)
+
+    // Send alert if any issues found
+    const settings = await getSettings()
+    if (settings.emailRecipients?.length > 0) {
+      const issues = []
+      const isNon1A = (s) => s && (s.solidsCode !== 1 || s.waterCode !== 'A')
+      if (isNon1A(d.preReceiveTankSump)) issues.push({ label: 'Pre-Receipt Tank Sump', note: `${d.preReceiveTankSump.solidsCode}-${d.preReceiveTankSump.waterCode}` })
+      if (isNon1A(d.preFilterSump)) issues.push({ label: 'Pre-Receipt Filter Sump', note: `${d.preFilterSump.solidsCode}-${d.preFilterSump.waterCode}` })
+      if (isNon1A(d.truckSump)) issues.push({ label: 'Transport Truck Sump', note: `${d.truckSump.solidsCode}-${d.truckSump.waterCode}` })
+      if (isNon1A(d.postReceiveTankSump)) issues.push({ label: 'Post-Receipt Tank Sump', note: `${d.postReceiveTankSump.solidsCode}-${d.postReceiveTankSump.waterCode}` })
+      if (isNon1A(d.postFilterSump)) issues.push({ label: 'Post-Receipt Filter Sump', note: `${d.postFilterSump.solidsCode}-${d.postFilterSump.waterCode}` })
+      if (fsiiConcentration != null && (fsiiConcentration < 0.10 || fsiiConcentration > 0.15)) {
+        issues.push({ label: 'FSII Concentration (Paperwork)', note: `${fsiiConcentration.toFixed(3)}% — out of 0.10-0.15 range` })
+      }
+      if (d.fsiiB2Test != null && (d.fsiiB2Test < 0.10 || d.fsiiB2Test > 0.15)) {
+        issues.push({ label: 'FSII B2 Test', note: `${d.fsiiB2Test}% — out of 0.10-0.15 range` })
+      }
+      if (d.leakCheck === false) issues.push({ label: 'Leak Check', note: 'Leaks detected during transfer' })
+
+      if (issues.length > 0) {
+        sendFailureAlert({
+          to: settings.emailRecipients,
+          subject: `[ALERT] Receipt of Fuel Issue — ${facility?.name || ''} — ${datePart}`,
+          facilityName: facility?.name,
+          formType: 'Receipt of Fuel',
+          date: datePart,
+          assetName: asset?.name,
+          inspector: signature,
+          failures: issues,
+        })
+      }
+    }
+
     if (onSaved) onSaved()
     onClose()
   }

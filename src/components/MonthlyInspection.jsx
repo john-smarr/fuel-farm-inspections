@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { MONTHLY_ITEMS, MONTHLY_RATINGS } from '../data/constants'
 import { getMonthlyInspection, saveMonthlyInspection, generateId, getSettings } from '../data/storage'
 import { compressPhoto } from '../utils/photo'
-import { buildMonthlyEmailUrl } from '../utils/email'
+import { sendFailureAlert } from '../utils/alertApi'
 import { MonthlyExportView } from './ExportView'
 import { getFormsForAsset } from '../data/formDefinitions'
 import GenericFormRenderer from './GenericFormRenderer'
@@ -169,10 +169,20 @@ export default function MonthlyInspection({ facilityId, facility }) {
     const settings = await getSettings()
     const anyComment = Object.values(items).some(item => item.rating === 'C')
     if (anyComment && settings.emailRecipients.length > 0) {
-      const url = buildMonthlyEmailUrl({ facility, inspection, settings })
-      setEmailAlertUrl(url)
-    } else {
-      setEmailAlertUrl(null)
+      const selectedAsset = assets.find(a => a.id === selectedAssetId)
+      const failures = Object.entries(items)
+        .filter(([, item]) => item.rating === 'C')
+        .map(([key, item]) => ({ label: MONTHLY_ITEMS[key]?.label || key, note: item.maintenanceActionNotes || '' }))
+      sendFailureAlert({
+        to: settings.emailRecipients,
+        subject: `[ALERT] Monthly Inspection Comment — ${facility?.name || ''} — ${yearMonth}`,
+        facilityName: facility?.name,
+        formType: 'Monthly Inspection',
+        date: yearMonth,
+        assetName: selectedAsset?.name,
+        inspector: '',
+        failures,
+      })
     }
   }
 
