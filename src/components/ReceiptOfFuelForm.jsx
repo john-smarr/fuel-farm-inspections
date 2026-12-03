@@ -314,12 +314,37 @@ export default function ReceiptOfFuelForm({ facilityId, facility, asset, datePar
         <div className="flex-1 overflow-y-auto">
           <div className="px-4 py-4 space-y-6 pb-6">
 
-            {/* ═══ API GRAVITY GATE — must pass before rest of form ═══ */}
-            <ApiGravitySection
-              data={d}
-              onChange={setApiData}
-              errors={errors}
-            />
+            {/* Fuel product selection — must complete before API gravity shows */}
+            <div>
+              <SectionHeader>Verify Fuel Matches Fuel Order</SectionHeader>
+              <div className="card p-4 space-y-4">
+                <div>
+                  <label className="block text-sm text-gray-200 mb-1.5">Product <span className="text-red-400">*</span></label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Jet A with FSII', 'Jet A', 'Avgas 100LL'].map(opt => (
+                      <button key={opt} type="button" onClick={() => set('product', opt)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                          d.product === opt
+                            ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+                            : 'bg-gray-800 border-gray-600 text-gray-400 hover:border-gray-400'
+                        }`}>{opt}</button>
+                    ))}
+                  </div>
+                  {errors.product && <p className="text-xs text-red-400 mt-1">{errors.product}</p>}
+                </div>
+                <YesNoRow label="Bonding Cable Connected" value={d.bondingCable} onChange={v => set('bondingCable', v)} />
+                <YesNoRow label="Internal Valves of Trailer Open" value={d.internalValves} onChange={v => set('internalValves', v)} />
+              </div>
+            </div>
+
+            {/* ═══ API GRAVITY GATE — only shows after fuel order section is filled ═══ */}
+            {d.product && d.bondingCable != null && d.internalValves != null && (
+              <ApiGravitySection
+                data={d}
+                onChange={setApiData}
+                errors={errors}
+              />
+            )}
 
             {errors.apiGate && !apiFailed && (
               <p className="text-xs text-red-400 bg-red-900/20 border border-red-800/40 rounded-lg px-3 py-2">{errors.apiGate}</p>
@@ -338,29 +363,6 @@ export default function ReceiptOfFuelForm({ facilityId, facility, asset, datePar
 
             {apiPassed && (
               <>
-                {/* Fuel product selection */}
-                <div>
-                  <SectionHeader>Verify Fuel Matches Fuel Order</SectionHeader>
-                  <div className="card p-4 space-y-4">
-                    <div>
-                      <label className="block text-sm text-gray-200 mb-1.5">Product <span className="text-red-400">*</span></label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {['Jet A with FSII', 'Jet A', 'Avgas 100LL'].map(opt => (
-                          <button key={opt} type="button" onClick={() => set('product', opt)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-                              d.product === opt
-                                ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                                : 'bg-gray-800 border-gray-600 text-gray-400 hover:border-gray-400'
-                            }`}>{opt}</button>
-                        ))}
-                      </div>
-                      {errors.product && <p className="text-xs text-red-400 mt-1">{errors.product}</p>}
-                    </div>
-                    <YesNoRow label="Bonding Cable Connected" value={d.bondingCable} onChange={v => set('bondingCable', v)} />
-                    <YesNoRow label="Internal Valves of Trailer Open" value={d.internalValves} onChange={v => set('internalValves', v)} />
-                  </div>
-                </div>
-
                 {/* Shipping Documents */}
                 <div>
                   <SectionHeader>Shipping Documents</SectionHeader>
