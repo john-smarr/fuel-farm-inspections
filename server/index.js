@@ -44,32 +44,35 @@ app.post('/api/alert', async (req, res) => {
     if (!to || !to.length) return res.status(400).json({ error: 'No recipients' })
     if (!subject) return res.status(400).json({ error: 'No subject' })
 
-    const failureList = (failures || []).map(f => `<li style="margin-bottom:6px"><strong>${f.label}</strong>: ${f.note || 'Failed'}</li>`).join('')
-    const detailList = (details || []).map(d => `<li>${d}</li>`).join('')
+    const f = (v) => v || '—'
+    const failureList = (failures || []).map(fi => `<tr><td style="padding:6px 12px;border-bottom:1px solid #fee2e2;color:#dc2626;font-weight:600;">${fi.label}</td><td style="padding:6px 12px;border-bottom:1px solid #fee2e2;color:#333;">${fi.note || 'Failed'}</td></tr>`).join('')
+    const detailList = (details || []).map(di => `<li style="margin-bottom:4px;">${di}</li>`).join('')
 
     const html = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto;">
-        <div style="background: #f59e0b; padding: 16px 24px; border-radius: 8px 8px 0 0;">
-          <h1 style="margin: 0; font-size: 18px; color: #111827;">Fuel Farm Inspector Alert</h1>
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+        <div style="background: #f59e0b; padding: 16px 24px;">
+          <h1 style="margin: 0; font-size: 20px; color: #111827; font-weight: 700;">Fuel Farm Inspector Alert</h1>
         </div>
-        <div style="background: #1f2937; padding: 24px; color: #d1d5db; border-radius: 0 0 8px 8px;">
-          <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
-            <tr><td style="padding: 4px 0; color: #9ca3af; width: 120px;">Facility</td><td style="padding: 4px 0; color: #fff; font-weight: 600;">${facilityName || '—'}</td></tr>
-            <tr><td style="padding: 4px 0; color: #9ca3af;">Form</td><td style="padding: 4px 0; color: #fff;">${formType || '—'}</td></tr>
-            <tr><td style="padding: 4px 0; color: #9ca3af;">Asset</td><td style="padding: 4px 0; color: #fff;">${assetName || '—'}</td></tr>
-            <tr><td style="padding: 4px 0; color: #9ca3af;">Date</td><td style="padding: 4px 0; color: #fff;">${date || '—'}</td></tr>
-            <tr><td style="padding: 4px 0; color: #9ca3af;">Inspector</td><td style="padding: 4px 0; color: #fff;">${inspector || '—'}</td></tr>
+        <div style="padding: 24px; color: #333;">
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; background: #f9fafb; border-radius: 8px;">
+            <tr><td style="padding:8px 12px;color:#6b7280;width:100px;border-bottom:1px solid #e5e7eb;">Facility</td><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #e5e7eb;">${f(facilityName)}</td></tr>
+            <tr><td style="padding:8px 12px;color:#6b7280;border-bottom:1px solid #e5e7eb;">Form</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;">${f(formType)}</td></tr>
+            <tr><td style="padding:8px 12px;color:#6b7280;border-bottom:1px solid #e5e7eb;">Asset</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;">${f(assetName)}</td></tr>
+            <tr><td style="padding:8px 12px;color:#6b7280;border-bottom:1px solid #e5e7eb;">Date</td><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;">${f(date)}</td></tr>
+            <tr><td style="padding:8px 12px;color:#6b7280;">Inspector</td><td style="padding:8px 12px;">${f(inspector)}</td></tr>
           </table>
           ${failureList ? `
-            <h3 style="color: #ef4444; margin: 16px 0 8px; font-size: 14px;">Failed Items</h3>
-            <ul style="padding-left: 20px; color: #fca5a5; font-size: 14px;">${failureList}</ul>
+            <h3 style="color: #dc2626; margin: 0 0 8px; font-size: 15px; font-weight: 700;">Failed Items</h3>
+            <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; background: #fef2f2; border-radius: 8px;">
+              ${failureList}
+            </table>
           ` : ''}
           ${detailList ? `
-            <h3 style="color: #f59e0b; margin: 16px 0 8px; font-size: 14px;">Details</h3>
-            <ul style="padding-left: 20px; color: #d1d5db; font-size: 14px;">${detailList}</ul>
+            <h3 style="color: #b45309; margin: 16px 0 8px; font-size: 15px; font-weight: 700;">Details</h3>
+            <ul style="padding-left: 20px; color: #333; font-size: 14px;">${detailList}</ul>
           ` : ''}
-          <hr style="border: none; border-top: 1px solid #374151; margin: 20px 0;" />
-          <p style="font-size: 12px; color: #6b7280; margin: 0;">Sent by Fuel Farm Inspector</p>
+          <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;" />
+          <p style="font-size: 12px; color: #9ca3af; margin: 0;">Sent by Fuel Farm Inspector</p>
         </div>
       </div>
     `
