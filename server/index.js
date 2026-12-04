@@ -95,6 +95,29 @@ app.post('/api/alert', async (req, res) => {
 
 // ─── GET /api/check-missed — Scheduled: check for missing daily inspections ─
 
+function getNowInTimezone(tz) {
+  const now = new Date()
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  })
+  const parts = {}
+  formatter.formatToParts(now).forEach(p => { parts[p.type] = p.value })
+  return {
+    dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+    hour: parseInt(parts.hour, 10),
+    minute: parseInt(parts.minute, 10),
+  }
+}
+
+function shouldSendNow(alertTime, timezone) {
+  const { hour, minute } = getNowInTimezone(timezone)
+  const [alertH, alertM] = alertTime.split(':').map(Number)
+  const diff = (hour * 60 + minute) - (alertH * 60 + alertM)
+  return diff >= 0 && diff < 15
+}
+
 app.get('/api/check-missed', async (req, res) => {
   if (!admin.apps.length) {
     return res.status(500).json({ error: 'Firebase not configured' })
@@ -102,10 +125,6 @@ app.get('/api/check-missed', async (req, res) => {
 
   try {
     const db = admin.firestore()
-    const today = new Date()
-    const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-
-    // Get all users
     const usersSnap = await db.collection('users').listDocuments()
     let totalMissing = 0
     let totalEmails = 0
@@ -113,14 +132,23 @@ app.get('/api/check-missed', async (req, res) => {
     for (const userDoc of usersSnap) {
       const uid = userDoc.id
 
-      // Get user's settings for email recipients
       const settingsSnap = await db.doc(`users/${uid}/settings/app`).get()
       const settings = settingsSnap.exists ? settingsSnap.data() : {}
       const recipients = settings.emailRecipients || []
       if (recipients.length === 0) continue
 
-      // Get all facilities for this user
+      const timezone = settings.missedAlertTimezone || 'America/New_York'
+      const alertTime = settings.missedAlertTime || '10:00'
+
+      if (!shouldSendNow(alertTime, timezone)) continue
+
+      const { dateStr } = getNowInTimezone(timezone)
+
+      // Skip if already sent today
+      if (settings.lastMissedAlertDate === dateStr) continue
+
       const facilitiesSnap = await db.collection(`users/${uid}/facilities`).get()
+      let userHasMissing = false
 
       for (const facDoc of facilitiesSnap.docs) {
         const facility = facDoc.data()
@@ -130,7 +158,6 @@ app.get('/api/check-missed', async (req, res) => {
         const missingAssets = []
 
         for (const asset of assets) {
-          // Check if daily inspection exists for this asset today
           const docId = `${facility.id}_${asset.id}_${dateStr}`
           const inspSnap = await db.doc(`users/${uid}/dailyInspections/${docId}`).get()
           if (!inspSnap.exists) {
@@ -140,28 +167,32 @@ app.get('/api/check-missed', async (req, res) => {
 
         if (missingAssets.length === 0) continue
         totalMissing += missingAssets.length
+        userHasMissing = true
 
         const assetList = missingAssets.map(a => {
           const typeLabel = a.type === 'tank' ? 'Tank' : 'Truck'
-          return `<li style="margin-bottom:4px"><strong>${a.name}</strong> (${typeLabel}${a.fuelType ? ' · ' + a.fuelType : ''})</li>`
+          return `<tr><td style="padding:6px 12px;border-bottom:1px solid #fee2e2;color:#dc2626;font-weight:600;">${a.name}</td><td style="padding:6px 12px;border-bottom:1px solid #fee2e2;color:#333;">${typeLabel}${a.fuelType ? ' · ' + a.fuelType : ''}</td></tr>`
         }).join('')
 
         const html = `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto;">
-            <div style="background: #ef4444; padding: 16px 24px; border-radius: 8px 8px 0 0;">
-              <h1 style="margin: 0; font-size: 18px; color: #fff;">Missed Daily Inspection</h1>
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; background: #ffffff;">
+            <div style="background: #ef4444; padding: 16px 24px;">
+              <h1 style="margin: 0; font-size: 20px; color: #fff; font-weight: 700;">Missed Daily Inspection</h1>
             </div>
-            <div style="background: #1f2937; padding: 24px; color: #d1d5db; border-radius: 0 0 8px 8px;">
-              <p style="margin: 0 0 8px; color: #fca5a5; font-weight: 600;">
-                ${missingAssets.length} asset${missingAssets.length !== 1 ? 's' : ''} at ${facility.name} ${missingAssets.length !== 1 ? 'have' : 'has'} not been inspected today.
+            <div style="padding: 24px; color: #333;">
+              <p style="margin: 0 0 8px; color: #dc2626; font-weight: 600; font-size: 15px;">
+                ${missingAssets.length} asset${missingAssets.length !== 1 ? 's' : ''} at ${facility.name} ha${missingAssets.length !== 1 ? 've' : 's'} not been inspected today.
               </p>
-              <p style="margin: 0 0 16px; color: #9ca3af; font-size: 14px;">
-                Date: ${dateStr} &nbsp;·&nbsp; Facility: ${facility.name} (${facility.facilityId})
-              </p>
-              <h3 style="color: #ef4444; margin: 0 0 8px; font-size: 14px;">Missing Inspections</h3>
-              <ul style="padding-left: 20px; color: #d1d5db; font-size: 14px;">${assetList}</ul>
-              <hr style="border: none; border-top: 1px solid #374151; margin: 20px 0;" />
-              <p style="font-size: 12px; color: #6b7280; margin: 0;">Sent by Fuel Farm Inspector — daily check at 10:15 AM</p>
+              <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background: #f9fafb;">
+                <tr><td style="padding:8px 12px;color:#6b7280;border-bottom:1px solid #e5e7eb;">Date</td><td style="padding:8px 12px;font-weight:600;border-bottom:1px solid #e5e7eb;">${dateStr}</td></tr>
+                <tr><td style="padding:8px 12px;color:#6b7280;">Facility</td><td style="padding:8px 12px;font-weight:600;">${facility.name} (${facility.facilityId})</td></tr>
+              </table>
+              <h3 style="color: #dc2626; margin: 16px 0 8px; font-size: 15px; font-weight: 700;">Missing Inspections</h3>
+              <table style="width: 100%; border-collapse: collapse; background: #fef2f2;">
+                ${assetList}
+              </table>
+              <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;" />
+              <p style="font-size: 12px; color: #9ca3af; margin: 0;">Sent by Fuel Farm Inspector — daily check at ${alertTime} ${timezone.split('/')[1].replace('_', ' ')}</p>
             </div>
           </div>
         `
@@ -177,9 +208,17 @@ app.get('/api/check-missed', async (req, res) => {
         totalEmails++
         console.log(`Missed inspection alert sent for ${facility.name}: ${missingAssets.length} missing`)
       }
+
+      // Mark as sent today to prevent duplicates
+      if (userHasMissing) {
+        await db.doc(`users/${uid}/settings/app`).set(
+          { lastMissedAlertDate: dateStr },
+          { merge: true }
+        )
+      }
     }
 
-    res.json({ checked: true, date: dateStr, missingAssets: totalMissing, emailsSent: totalEmails })
+    res.json({ checked: true, missingAssets: totalMissing, emailsSent: totalEmails })
   } catch (err) {
     console.error('Missed inspection check error:', err.message)
     res.status(500).json({ error: 'Check failed', message: err.message })

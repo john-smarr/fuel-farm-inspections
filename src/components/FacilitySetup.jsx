@@ -15,6 +15,8 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
   const [emailRecipients, setEmailRecipients] = useState([])
   const [newEmail, setNewEmail] = useState('')
   const [emailError, setEmailError] = useState('')
+  const [missedAlertTime, setMissedAlertTime] = useState('10:00')
+  const [missedAlertTimezone, setMissedAlertTimezone] = useState('America/New_York')
   const [currentPw, setCurrentPw] = useState('')
   const [newPw, setNewPw] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
@@ -33,6 +35,8 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
     setFacilities(facs)
     setActive(activeId)
     setEmailRecipients(settings.emailRecipients || [])
+    setMissedAlertTime(settings.missedAlertTime || '10:00')
+    setMissedAlertTimezone(settings.missedAlertTimezone || 'America/New_York')
   }
 
   useEffect(() => {
@@ -367,6 +371,52 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
           )}
         </div>
 
+
+        {/* Missed Inspection Alert */}
+        <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-300 mb-1">Missed Inspection Alert</h3>
+            <p className="text-xs text-gray-500 mb-3">
+              If a daily inspection hasn't been logged by this time, an email alert will be sent to the recipients above.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Alert Time</label>
+              <input
+                type="time"
+                value={missedAlertTime}
+                onChange={async e => {
+                  const val = e.target.value
+                  setMissedAlertTime(val)
+                  const settings = await getSettings()
+                  await saveSettings({ ...settings, missedAlertTime: val })
+                }}
+                className="input-field text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Time Zone</label>
+              <select
+                value={missedAlertTimezone}
+                onChange={async e => {
+                  const val = e.target.value
+                  setMissedAlertTimezone(val)
+                  const settings = await getSettings()
+                  await saveSettings({ ...settings, missedAlertTimezone: val })
+                }}
+                className="input-field text-sm"
+              >
+                <option value="America/New_York">Eastern</option>
+                <option value="America/Chicago">Central</option>
+                <option value="America/Denver">Mountain</option>
+                <option value="America/Los_Angeles">Pacific</option>
+                <option value="America/Anchorage">Alaska</option>
+                <option value="Pacific/Honolulu">Hawaii</option>
+              </select>
+            </div>
+          </div>
+        </div>
 
         {/* Security — Change Password */}
         <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
