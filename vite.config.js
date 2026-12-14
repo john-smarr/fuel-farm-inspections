@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
-  base: '/fuel-farm-inspections/',
+  base: '/',
   build: { outDir: 'docs' },
   plugins: [
     react(),
