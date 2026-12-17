@@ -4,9 +4,36 @@ import {
   writeBatch
 } from 'firebase/firestore'
 
+// ─── User Profile / Roles ──────────────────────────────────────────────────
+
+let _userProfile = null // { role: 'admin'|'worker', adminUid?: string }
+
+export function getUserProfile() { return _userProfile }
+export function isWorker() { return _userProfile?.role === 'worker' }
+export function isAdmin() { return !_userProfile || _userProfile?.role === 'admin' }
+
+export async function loadUserProfile() {
+  const myUid = auth.currentUser?.uid
+  if (!myUid) { _userProfile = null; return null }
+
+  const profileSnap = await getDoc(doc(db, 'users', myUid, 'profile'))
+  if (profileSnap.exists()) {
+    _userProfile = profileSnap.data()
+  } else {
+    _userProfile = { role: 'admin' }
+  }
+  return _userProfile
+}
+
+export function clearUserProfile() { _userProfile = null }
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function uid() {
+  // Workers access their admin's data
+  if (_userProfile?.role === 'worker' && _userProfile?.adminUid) {
+    return _userProfile.adminUid
+  }
   return auth.currentUser?.uid
 }
 
@@ -74,7 +101,11 @@ function dailyDocId(facilityId, assetId, date) {
 
 export async function saveDailyInspection(inspection) {
   const docId = dailyDocId(inspection.facilityId, inspection.assetId, inspection.date)
-  await setDoc(userDoc(`dailyInspections/${docId}`), inspection)
+  await setDoc(userDoc(`dailyInspections/${docId}`), {
+    ...inspection,
+    submittedBy: auth.currentUser?.uid,
+    submittedByName: auth.currentUser?.displayName || auth.currentUser?.email,
+  })
 }
 
 export async function getDailyInspection(facilityId, assetId, date) {
@@ -111,7 +142,11 @@ function monthlyDocId(facilityId, assetId, yearMonth) {
 
 export async function saveMonthlyInspection(inspection) {
   const docId = monthlyDocId(inspection.facilityId, inspection.assetId, inspection.yearMonth)
-  await setDoc(userDoc(`monthlyInspections/${docId}`), inspection)
+  await setDoc(userDoc(`monthlyInspections/${docId}`), {
+    ...inspection,
+    submittedBy: auth.currentUser?.uid,
+    submittedByName: auth.currentUser?.displayName || auth.currentUser?.email,
+  })
 }
 
 export async function getMonthlyInspection(facilityId, assetId, yearMonth) {
@@ -131,7 +166,12 @@ function formDocId(formId, facilityId, assetId, datePart) {
 
 export async function saveFormData(formId, data) {
   const docId = formDocId(formId, data.facilityId, data.assetId, data.datePart)
-  await setDoc(userDoc(`formData/${docId}`), { ...data, formId })
+  await setDoc(userDoc(`formData/${docId}`), {
+    ...data,
+    formId,
+    submittedBy: auth.currentUser?.uid,
+    submittedByName: auth.currentUser?.displayName || auth.currentUser?.email,
+  })
 }
 
 export async function getFormData(formId, facilityId, assetId, datePart) {
@@ -169,4 +209,20 @@ export async function getSettings() {
 
 export async function saveSettings(settings) {
   await setDoc(userDoc('settings/app'), settings)
+}
+
+// ─── Worker Management (admin only) ────────────────────────────────────────
+
+export async function getWorkers() {
+  const snap = await getDocs(collection(db, 'users', auth.currentUser.uid, 'workers'))
+  return snap.docs.map(d => ({ uid: d.id, ...d.data() }))
+}
+
+export async function removeWorker(workerUid) {
+  await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'workers', workerUid))
+  await deleteDoc(doc(db, 'users', workerUid, 'profile'))
+}
+
+export function getInviteCode() {
+  return auth.currentUser?.uid || ''
 }

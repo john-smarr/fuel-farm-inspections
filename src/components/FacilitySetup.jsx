@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { getFacilities, saveFacility, deleteFacility, getActiveFacilityId, setActiveFacilityId, generateId, getSettings, saveSettings } from '../data/storage'
+import { getFacilities, saveFacility, deleteFacility, getActiveFacilityId, setActiveFacilityId, generateId, getSettings, saveSettings, isWorker, isAdmin, getWorkers, removeWorker, getInviteCode } from '../data/storage'
 import { auth } from '../data/firebase'
 import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import PrivacyPolicyScreen from './PrivacyPolicyScreen'
@@ -25,6 +25,9 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
   const [pwLoading, setPwLoading] = useState(false)
   const [showPrivacy, setShowPrivacy] = useState(false)
   const [loadingData, setLoadingData] = useState(true)
+  const [workers, setWorkers] = useState([])
+  const [copiedCode, setCopiedCode] = useState(false)
+  const [confirmRemoveWorker, setConfirmRemoveWorker] = useState(null)
 
   const refresh = async () => {
     const [facs, activeId, settings] = await Promise.all([
@@ -37,6 +40,9 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
     setEmailRecipients(settings.emailRecipients || [])
     setMissedAlertTime(settings.missedAlertTime || '10:00')
     setMissedAlertTimezone(settings.missedAlertTimezone || 'America/New_York')
+    if (isAdmin()) {
+      getWorkers().then(setWorkers).catch(() => {})
+    }
   }
 
   useEffect(() => {
@@ -148,17 +154,19 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-white">Facilities</h2>
-            <p className="text-sm text-gray-400">Manage fuel farm locations</p>
+            <p className="text-sm text-gray-400">{isWorker() ? 'Select active facility' : 'Manage fuel farm locations'}</p>
           </div>
-          <button
-            onClick={() => { setShowAddForm(v => !v); setError('') }}
-            className="btn-primary flex items-center gap-1.5 text-sm"
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Add
-          </button>
+          {isAdmin() && (
+            <button
+              onClick={() => { setShowAddForm(v => !v); setError('') }}
+              className="btn-primary flex items-center gap-1.5 text-sm"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add
+            </button>
+          )}
         </div>
 
         {/* Add form */}
@@ -281,15 +289,17 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
                               Select
                             </button>
                           )}
-                          <button
-                            onClick={() => setConfirmDeleteId(facility.id)}
-                            className="p-1.5 text-gray-500 hover:text-red-400 transition-colors"
-                            aria-label="Delete facility"
-                          >
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                          </button>
+                          {isAdmin() && (
+                            <button
+                              onClick={() => setConfirmDeleteId(facility.id)}
+                              className="p-1.5 text-gray-500 hover:text-red-400 transition-colors"
+                              aria-label="Delete facility"
+                            >
+                              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -300,12 +310,14 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
                             ? `${assetCount} asset${assetCount !== 1 ? 's' : ''} configured`
                             : 'No assets configured'}
                         </span>
-                        <button
-                          onClick={() => onOpenAssets?.(facility)}
-                          className="text-xs text-gray-400 hover:text-amber-400 border border-gray-600 hover:border-amber-500 px-2.5 py-1 rounded-lg transition-colors"
-                        >
-                          Manage Assets →
-                        </button>
+                        {isAdmin() && (
+                          <button
+                            onClick={() => onOpenAssets?.(facility)}
+                            className="text-xs text-gray-400 hover:text-amber-400 border border-gray-600 hover:border-amber-500 px-2.5 py-1 rounded-lg transition-colors"
+                          >
+                            Manage Assets →
+                          </button>
+                        )}
                       </div>
                     </>
                   )}
@@ -315,108 +327,196 @@ export default function FacilitySetup({ onFacilityChange, onOpenAssets }) {
           </div>
         )}
 
-        {/* Email Alert Recipients */}
-        <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-300 mb-1">Email Alert Recipients</h3>
-            <p className="text-xs text-gray-500 mb-3">
-              When an inspection has failures, the app will offer to send an alert to these addresses.
-            </p>
-          </div>
+        {/* Email Alert Recipients — admin only */}
+        {isAdmin() && (
+          <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-300 mb-1">Email Alert Recipients</h3>
+              <p className="text-xs text-gray-500 mb-3">
+                When an inspection has failures, the app will offer to send an alert to these addresses.
+              </p>
+            </div>
 
-          {emailRecipients.length > 0 && (
-            <div className="space-y-1.5">
-              {emailRecipients.map(email => (
-                <div
-                  key={email}
-                  className="flex items-center justify-between bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
-                >
-                  <span className="text-sm text-gray-200 font-mono">{email}</span>
-                  <button
-                    onClick={() => handleRemoveEmail(email)}
-                    className="text-gray-500 hover:text-red-400 transition-colors ml-2 flex-shrink-0"
-                    aria-label={`Remove ${email}`}
+            {emailRecipients.length > 0 && (
+              <div className="space-y-1.5">
+                {emailRecipients.map(email => (
+                  <div
+                    key={email}
+                    className="flex items-center justify-between bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
                   >
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+                    <span className="text-sm text-gray-200 font-mono">{email}</span>
+                    <button
+                      onClick={() => handleRemoveEmail(email)}
+                      className="text-gray-500 hover:text-red-400 transition-colors ml-2 flex-shrink-0"
+                      aria-label={`Remove ${email}`}
+                    >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
-          {emailRecipients.length === 0 && (
-            <p className="text-xs text-gray-600 italic">No recipients added yet.</p>
-          )}
+            {emailRecipients.length === 0 && (
+              <p className="text-xs text-gray-600 italic">No recipients added yet.</p>
+            )}
 
-          <div className="flex gap-2">
-            <input
-              type="email"
-              value={newEmail}
-              onChange={e => { setNewEmail(e.target.value); setEmailError('') }}
-              onKeyDown={e => { if (e.key === 'Enter') handleAddEmail() }}
-              placeholder="name@example.com"
-              className={`input-field flex-1 text-sm ${emailError ? 'border-red-500 ring-1 ring-red-500' : ''}`}
-            />
-            <button
-              onClick={handleAddEmail}
-              className="btn-primary text-sm px-4 flex-shrink-0"
-            >
-              Add
-            </button>
-          </div>
-          {emailError && (
-            <p className="text-xs text-red-400">{emailError}</p>
-          )}
-        </div>
-
-
-        {/* Missed Inspection Alert */}
-        <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-300 mb-1">Missed Inspection Alert</h3>
-            <p className="text-xs text-gray-500 mb-3">
-              If a daily inspection hasn't been logged by this time, an email alert will be sent to the recipients above.
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Alert Time</label>
+            <div className="flex gap-2">
               <input
-                type="time"
-                value={missedAlertTime}
-                onChange={async e => {
-                  const val = e.target.value
-                  setMissedAlertTime(val)
-                  const settings = await getSettings()
-                  await saveSettings({ ...settings, missedAlertTime: val })
-                }}
-                className="input-field text-sm"
+                type="email"
+                value={newEmail}
+                onChange={e => { setNewEmail(e.target.value); setEmailError('') }}
+                onKeyDown={e => { if (e.key === 'Enter') handleAddEmail() }}
+                placeholder="name@example.com"
+                className={`input-field flex-1 text-sm ${emailError ? 'border-red-500 ring-1 ring-red-500' : ''}`}
               />
-            </div>
-            <div>
-              <label className="block text-xs text-gray-400 mb-1">Time Zone</label>
-              <select
-                value={missedAlertTimezone}
-                onChange={async e => {
-                  const val = e.target.value
-                  setMissedAlertTimezone(val)
-                  const settings = await getSettings()
-                  await saveSettings({ ...settings, missedAlertTimezone: val })
-                }}
-                className="input-field text-sm"
+              <button
+                onClick={handleAddEmail}
+                className="btn-primary text-sm px-4 flex-shrink-0"
               >
-                <option value="America/New_York">Eastern</option>
-                <option value="America/Chicago">Central</option>
-                <option value="America/Denver">Mountain</option>
-                <option value="America/Los_Angeles">Pacific</option>
-                <option value="America/Anchorage">Alaska</option>
-                <option value="Pacific/Honolulu">Hawaii</option>
-              </select>
+                Add
+              </button>
+            </div>
+            {emailError && (
+              <p className="text-xs text-red-400">{emailError}</p>
+            )}
+          </div>
+        )}
+
+        {/* Missed Inspection Alert — admin only */}
+        {isAdmin() && (
+          <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-300 mb-1">Missed Inspection Alert</h3>
+              <p className="text-xs text-gray-500 mb-3">
+                If a daily inspection hasn't been logged by this time, an email alert will be sent to the recipients above.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Alert Time</label>
+                <input
+                  type="time"
+                  value={missedAlertTime}
+                  onChange={async e => {
+                    const val = e.target.value
+                    setMissedAlertTime(val)
+                    const settings = await getSettings()
+                    await saveSettings({ ...settings, missedAlertTime: val })
+                  }}
+                  className="input-field text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Time Zone</label>
+                <select
+                  value={missedAlertTimezone}
+                  onChange={async e => {
+                    const val = e.target.value
+                    setMissedAlertTimezone(val)
+                    const settings = await getSettings()
+                    await saveSettings({ ...settings, missedAlertTimezone: val })
+                  }}
+                  className="input-field text-sm"
+                >
+                  <option value="America/New_York">Eastern</option>
+                  <option value="America/Chicago">Central</option>
+                  <option value="America/Denver">Mountain</option>
+                  <option value="America/Los_Angeles">Pacific</option>
+                  <option value="America/Anchorage">Alaska</option>
+                  <option value="Pacific/Honolulu">Hawaii</option>
+                </select>
+              </div>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Worker Management — admin only */}
+        {isAdmin() && (
+          <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-300 mb-1">Worker Accounts</h3>
+              <p className="text-xs text-gray-500 mb-3">
+                Share the invite code below with workers so they can sign up with restricted access.
+              </p>
+            </div>
+
+            {/* Invite code */}
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">Invite Code</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={getInviteCode()}
+                  readOnly
+                  className="input-field flex-1 text-sm font-mono text-gray-300"
+                />
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(getInviteCode())
+                    setCopiedCode(true)
+                    setTimeout(() => setCopiedCode(false), 2000)
+                  }}
+                  className="btn-secondary text-sm px-3 flex-shrink-0"
+                >
+                  {copiedCode ? 'Copied!' : 'Copy'}
+                </button>
+              </div>
+            </div>
+
+            {/* Workers list */}
+            {workers.length > 0 ? (
+              <div className="space-y-1.5">
+                <label className="block text-xs text-gray-400">Current Workers</label>
+                {workers.map(w => (
+                  <div
+                    key={w.uid}
+                    className="flex items-center justify-between bg-gray-800 border border-gray-700 rounded-lg px-3 py-2"
+                  >
+                    <div>
+                      <span className="text-sm text-gray-200">{w.displayName || 'Unnamed'}</span>
+                      <span className="text-xs text-gray-500 ml-2">{w.email}</span>
+                    </div>
+                    {confirmRemoveWorker === w.uid ? (
+                      <div className="flex gap-1">
+                        <button
+                          onClick={async () => {
+                            await removeWorker(w.uid)
+                            setWorkers(prev => prev.filter(x => x.uid !== w.uid))
+                            setConfirmRemoveWorker(null)
+                          }}
+                          className="text-xs text-red-400 border border-red-500/40 px-2 py-0.5 rounded hover:bg-red-500/10"
+                        >
+                          Remove
+                        </button>
+                        <button
+                          onClick={() => setConfirmRemoveWorker(null)}
+                          className="text-xs text-gray-400 border border-gray-600 px-2 py-0.5 rounded"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmRemoveWorker(w.uid)}
+                        className="text-gray-500 hover:text-red-400 transition-colors ml-2 flex-shrink-0"
+                        aria-label={`Remove ${w.displayName}`}
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-600 italic">No workers yet. Share the invite code to add team members.</p>
+            )}
+          </div>
+        )}
 
         {/* Security — Change Password */}
         <div className="mt-6 pt-4 border-t border-gray-700 space-y-3">

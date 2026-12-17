@@ -10,7 +10,7 @@ import FacilitySetup from './components/FacilitySetup'
 import AssetSetup from './components/AssetSetup'
 import ReferenceLegend from './components/ReferenceLegend'
 import HelpScreen from './components/HelpScreen'
-import { getFacilities, getActiveFacilityId } from './data/storage'
+import { getFacilities, getActiveFacilityId, loadUserProfile, clearUserProfile, isWorker } from './data/storage'
 
 async function loadActiveFacility() {
   const id = await getActiveFacilityId()
@@ -30,8 +30,14 @@ export default function App() {
 
   // Listen for Firebase auth state
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthState(!!user)
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        await loadUserProfile()
+        setAuthState(true)
+      } else {
+        clearUserProfile()
+        setAuthState(false)
+      }
     })
     return unsub
   }, [])
@@ -85,7 +91,10 @@ export default function App() {
             <div>
               <h1 className="text-sm font-bold text-white leading-tight">Fuel Farm Inspector</h1>
               {displayName && (
-                <p className="text-xs text-gray-500 truncate max-w-[120px]">{displayName}</p>
+                <p className="text-xs text-gray-500 truncate max-w-[120px]">
+                  {displayName}
+                  {isWorker() && <span className="text-amber-500/60 ml-1">(Worker)</span>}
+                </p>
               )}
             </div>
           </div>

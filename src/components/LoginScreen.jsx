@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
-import { auth } from '../data/firebase'
+import { auth, db } from '../data/firebase'
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updateProfile
 } from 'firebase/auth'
+import { doc, setDoc } from 'firebase/firestore'
 
 // --- Logo ---
 
@@ -69,6 +70,7 @@ export default function LoginScreen({ onLogin }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [inviteCode, setInviteCode] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -88,6 +90,19 @@ export default function LoginScreen({ onLogin }) {
       if (isSignUp) {
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
         await updateProfile(cred.user, { displayName: displayName.trim() })
+        const code = inviteCode.trim()
+        if (code) {
+          const workerUid = cred.user.uid
+          await setDoc(doc(db, 'users', workerUid, 'profile'), {
+            role: 'worker',
+            adminUid: code,
+          })
+          await setDoc(doc(db, 'users', code, 'workers', workerUid), {
+            email: email.trim(),
+            displayName: displayName.trim(),
+            createdAt: new Date().toISOString(),
+          })
+        }
       } else {
         await signInWithEmailAndPassword(auth, email.trim(), password)
       }
@@ -157,6 +172,21 @@ export default function LoginScreen({ onLogin }) {
               autoComplete="new-password"
               className="input-field"
             />
+          </div>
+        )}
+        {isSignUp && (
+          <div>
+            <label className="block text-xs font-medium text-gray-400 mb-1.5">Invite Code <span className="text-gray-600">(optional)</span></label>
+            <input
+              type="text"
+              value={inviteCode}
+              onChange={e => { setInviteCode(e.target.value); setError('') }}
+              placeholder="Enter code from your admin"
+              autoCapitalize="none"
+              autoCorrect="off"
+              className="input-field"
+            />
+            <p className="text-xs text-gray-600 mt-1">Only needed if joining an existing team as a worker.</p>
           </div>
         )}
         {error && (
