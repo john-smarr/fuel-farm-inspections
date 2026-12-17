@@ -30,10 +30,11 @@ export default function App() {
 
   // Listen for Firebase auth state
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
+    const unsub = onAuthStateChanged(auth, (user) => {
       if (user) {
-        await loadUserProfile()
-        setAuthState(true)
+        loadUserProfile()
+          .catch(() => {}) // profile load failure shouldn't block auth
+          .finally(() => setAuthState(true))
       } else {
         clearUserProfile()
         setAuthState(false)
